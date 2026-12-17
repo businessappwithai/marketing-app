@@ -125,7 +125,7 @@ Definitions: [`config/discord-commands.json`](../../config/discord-commands.json
 - **Output**: `report.md` and `citations.json` under `/data/artifacts/research/{campaign_id}/`, a `research_reports` row, then strict extraction in `74`.
 - **Unverified (Preview API)**: the exact cancel path and the response field names were not confirmed against Google's reference; `parseResearchInteraction` accepts several shapes (`status`/`state`, `outputs[].text`, annotations/citations). Verify with one real interaction before relying on it.
 - **Fallback / provider contract**: campaigns, reports and leads are provider-neutral (`provider` column, report path + citations). A grounded-search provider can be added as another branch of `72`/`73` producing the same report contract.
-- **Egress**: this is the only part of the stack that sends prompts to an external model provider. Prompts contain only public, non-confidential context.
+- **Egress**: campaign prompts go to Vertex AI, and extraction/scoring/brief/draft prompts go to the OpenAI API through OpenClaw (unless the `local-llm` profile is used). Campaign prompts contain only public, non-confidential context.
 
 ## Workflows (spec §12)
 
@@ -222,4 +222,4 @@ All in n8n Data Tables ([`config/data-tables.json`](../../config/data-tables.jso
 
 1. Spec §§1–6 (scope, roles, lifecycle) were not received; the lifecycle above is the implemented one.
 2. Verify the Interactions API cancel path and response fields with one real call (see connector section).
-3. Confirm the Vertex AI project, budget values and whether Google Cloud egress is acceptable next to the on-prem OpenClaw/Ollama design.
+3. Confirm the Vertex AI project, budget values and whether Google Cloud egress is acceptable next to the OpenAI model calls made by OpenClaw.

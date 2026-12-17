@@ -145,9 +145,11 @@ services:
       n8n:
         condition: service_healthy
 
-  # Local open-weight LLM runtime (no data leaves the host).
+  # Optional local open-weight LLM runtime (no data leaves the host). Not started
+  # by default: `docker compose --profile local-llm up -d` and OPENCLAW_MODEL=ollama/<model>.
   ollama:
-    image: ollama/ollama:${OLLAMA_VERSION}
+    image: ollama/ollama:${OLLAMA_VERSION:-latest}
+    profiles: ["local-llm"]
     restart: unless-stopped
     environment:
       OLLAMA_KEEP_ALIVE: 30m
@@ -163,9 +165,10 @@ services:
 
   # One-shot: downloads OLLAMA_MODEL into the ollama_models volume (skipped when present).
   ollama-pull:
-    image: ollama/ollama:${OLLAMA_VERSION}
+    image: ollama/ollama:${OLLAMA_VERSION:-latest}
+    profiles: ["local-llm"]
     restart: "no"
-    entrypoint: ["sh", "-c", "ollama show '${OLLAMA_MODEL}' >/dev/null 2>&1 && echo 'model ${OLLAMA_MODEL} present' || ollama pull '${OLLAMA_MODEL}'"]
+    entrypoint: ["sh", "-c", "ollama show '${OLLAMA_MODEL:-qwen3:4b}' >/dev/null 2>&1 && echo 'model present' || ollama pull '${OLLAMA_MODEL:-qwen3:4b}'"]
     environment:
       OLLAMA_HOST: http://ollama:11434
     depends_on:
@@ -181,8 +184,10 @@ services:
       OPENCLAW_CONFIG_PATH: /run/config/openclaw.json5
       OPENCLAW_CONFIG_READONLY: "1"
       OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN}
+      OPENCLAW_MODEL: ${OPENCLAW_MODEL:-openai/gpt-5.6-luna}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OLLAMA_BASE_URL: http://ollama:11434
-      OLLAMA_MODEL: ${OLLAMA_MODEL}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:4b}
       TZ: ${GENERIC_TIMEZONE}
     volumes:
       - ./openclaw/openclaw.json5:/run/config/openclaw.json5:ro
@@ -192,6 +197,7 @@ services:
     depends_on:
       ollama-pull:
         condition: service_completed_successfully
+        required: false # only with --profile local-llm
 
 volumes:
   pgdata:

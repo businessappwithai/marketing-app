@@ -16,7 +16,8 @@ flowchart LR
     worker2 --- pg
     worker1 --- oc[openclaw gateway]
     worker2 --- oc
-    oc --- ol[ollama<br/>open-weight model]
+    oc -. HTTPS .-> oai[OpenAI API]
+    oc -. profile local-llm .- ol[ollama<br/>optional]
     boot[n8n-bootstrap<br/>one-shot] -. REST + public API .-> n8n
     n8n --- vol[(artifacts)]
     worker1 --- vol
@@ -34,13 +35,13 @@ Defined in [`docker-compose.yml`](../../docker-compose.yml). Sizing: see [Runtim
 | postgres | `postgres:17` | n8n DB + Data Tables |
 | redis | `redis:7` | Bull queue |
 | n8n-bootstrap | `node:24-alpine`, one-shot | Owner account, "OpenClaw API" credential, Data Tables + seeds, workflow import (runs `scripts/n8n-bootstrap.mjs`) |
-| ollama | `ollama/ollama` | Serves the local open-weight model (`OLLAMA_MODEL`) |
-| ollama-pull | same image, one-shot | `ollama pull ${OLLAMA_MODEL}` into the `ollama_models` volume before OpenClaw starts |
+| ollama *(profile `local-llm`)* | `ollama/ollama` | Optional local open-weight model (`OLLAMA_MODEL`). Not started by default |
+| ollama-pull *(profile `local-llm`)* | same image, one-shot | Pulls `OLLAMA_MODEL` into the `ollama_models` volume unless it is already there |
 | openclaw | `${OPENCLAW_IMAGE}` (open-source gateway) | `jobs` agent behind `/v1/chat/completions`. Internal only, config `openclaw/openclaw.json5` (read-only) |
 
-Volumes: `pgdata`, `n8n_data`, `redis_data`, `caddy_data`, `artifacts` (mounted at `/data/artifacts` in n8n and the workers), `ollama_models`, `openclaw_state`.
+Volumes: `pgdata`, `n8n_data`, `redis_data`, `caddy_data`, `artifacts` (mounted at `/data/artifacts` in n8n and the workers), `openclaw_state`, and `ollama_models` with the `local-llm` profile.
 
-Start order (enforced by `depends_on`): postgres + redis healthy → n8n healthy → workers + n8n-bootstrap. In parallel: ollama healthy → ollama-pull done → openclaw.
+Start order (enforced by `depends_on`): postgres + redis healthy → n8n healthy → workers + n8n-bootstrap. In parallel: openclaw (with `--profile local-llm`: ollama healthy → ollama-pull done → openclaw).
 
 ## Key environment variables
 
@@ -62,13 +63,15 @@ See [`.env.example`](../../.env.example). Essentials:
 | `N8N_OWNER_EMAIL`, `N8N_OWNER_PASSWORD` | n8n owner login, created on first start by n8n-bootstrap |
 | `N8N_WORKER_REPLICAS` | Queue workers (default 1) |
 | `OPENCLAW_GATEWAY_TOKEN` | OpenClaw gateway bearer token (full operator access, private network only) |
-| `OLLAMA_MODEL` | Local model, e.g. `qwen3:4b` (default), `qwen3:1.7b`, `qwen3:8b` |
+| `OPENCLAW_MODEL` | Model for the `jobs` agent: `openai/gpt-5.6-luna` (default), `openai/gpt-5.5`, or `ollama/<OLLAMA_MODEL>` |
+| `OPENAI_API_KEY` | OpenAI project key (server-side `.env` only, read by the openclaw container; set a spend limit) |
+| `OLLAMA_MODEL` | Only with `--profile local-llm`: `qwen3:4b`, `qwen3:1.7b`, `qwen3:8b` |
 
 ## Bootstrap
 
 ```bash
 cp .env.example .env            # fill placeholders; generate keys with: openssl rand -hex 32
-docker compose up -d            # starts everything; first start also downloads the model (~2.6 GB for qwen3:4b)
+docker compose up -d            # starts everything (OpenAI model); add --profile local-llm for Ollama
 docker compose logs -f n8n-bootstrap
 #   → creates the owner (first start), the "OpenClaw API" credential, Data Tables + seeds,
 #     imports all workflows, wires sub-workflow/error-workflow IDs, fills sources.adapter_workflow_id.
@@ -81,21 +84,22 @@ docker compose run --rm n8n-bootstrap   # after editing prompts/schemas/profile/
 
 ## Runtime size
 
-Measured idle on n8n 2.50.15 + Postgres 16 + OpenClaw 2026.12.14 (Node 24). The model figure is Ollama's typical resident size for a 4-bit quantised model.
+Measured with `docker compose up -d` on Docker 29 (n8n 2.50.15, Postgres 17, OpenClaw 2026.12.14), one worker, idle.
 
-| Service | RAM (idle → busy) | Notes |
-|---|---|---|
-| n8n main (+ task runner) | 0.6 → 0.9 GB | |
-| n8n worker | 0.5 → 0.8 GB each | `N8N_WORKER_REPLICAS` |
-| postgres | 0.15 → 0.3 GB | Data Tables are ~70 MB after seeding |
-| redis, caddy | < 0.1 GB together | |
-| openclaw gateway | 1.4 → 1.7 GB | main process + worker threads |
-| ollama + `qwen3:1.7b` / `qwen3:4b` / `qwen3:8b` | ~2 / ~4 / ~6.5 GB | loaded while in use (`OLLAMA_KEEP_ALIVE=30m`) |
-| **Total with `qwen3:4b`, 1 worker** | **≈ 7–8 GB** | 2–4 vCPU. A 4B model on CPU takes about 1–3 min per evaluation |
+**Default stack (OpenAI model, no Ollama)**
 
-Disk (measured with `docker compose up` on Docker 29): images ≈ 15.3 GB (Ollama ≈ 8.7 GB, it bundles GPU libraries; OpenClaw ≈ 2.9 GB; n8n ≈ 1.9 GB; Postgres ≈ 0.7 GB; the rest < 0.5 GB) plus the model (1.4 GB for qwen3:1.7b, 2.6 GB for qwen3:4b) plus data, so about **25 GB minimum and 40 GB comfortable**.
+| Service | RAM measured (idle → busy) |
+|---|---|
+| openclaw gateway | 1.4 → 1.7 GB |
+| n8n main (+ task runner) | 0.52 GB (→ 0.9 GB) |
+| n8n worker | 0.34 GB each (→ 0.8 GB) |
+| postgres | 0.08 GB (→ 0.3 GB) |
+| redis + caddy | 0.02 GB |
+| **Total** | **≈ 2.6 GB idle, plan for 3–4 GB** · 2 vCPU |
 
-Measured running (qwen3:1.7b loaded, one worker, idle): openclaw 1.44 GB · ollama 3.3 GB · n8n 0.52 GB · worker 0.34 GB · postgres 0.08 GB · redis + caddy 0.02 GB, ≈ 5.7 GB in total.
+Disk: images ≈ **6.0 GB** (OpenClaw 2.9 GB, n8n 1.9 GB, Postgres 0.7 GB, node 0.24 GB, Redis 0.17 GB, Caddy 0.09 GB) + volumes (≈ 0.1 GB after seeding, growing with artifacts) → **12 GB minimum, 20 GB comfortable**. A 4 GB / 2 vCPU VPS with 20–25 GB disk runs it.
+
+**Optional `local-llm` profile** adds the Ollama image (≈ 8.7 GB, it bundles GPU libraries), the model (1.4 GB for qwen3:1.7b, 2.6 GB for qwen3:4b) and its RAM (measured 3.3 GB with qwen3:1.7b loaded; ~4 GB for qwen3:4b, ~6.5 GB for qwen3:8b), so ≈ 7–8 GB RAM and 25–40 GB disk. A 1.7B model on CPU took 73–83 s per evaluation.
 
 ## Monitoring & error handling
 

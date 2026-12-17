@@ -76,6 +76,6 @@ Dates are indicative; Phase 3 depends on Upwork's API review.
 3. Discord approver user IDs and guild/channel IDs.
 4. Alert mailbox provider (Gmail vs Microsoft 365 vs IMAP) and address.
 5. Initial curated company list for Greenhouse / Lever.
-6. Which open-weight model is good enough (default `qwen3:4b`; `qwen3:8b` if the schema-retry rate is high and RAM allows).
+6. Which OpenAI model tier is good enough (default `openai/gpt-5.6-luna`; a larger tier if the schema-retry rate is high), and the monthly OpenAI spend limit.
 7. Whether Upwork/Freelancer accounts already meet API eligibility.
 8. Lead research: Google Cloud project for Vertex AI, monthly research budget, Discord owner vs reviewer IDs, and whether Google Cloud egress is acceptable (doc 11).

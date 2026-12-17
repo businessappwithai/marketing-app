@@ -46,7 +46,7 @@ flowchart LR
     PG[(Postgres<br/>n8n DB + Data Tables)]
     VOL[(Artifacts volume)]
     OC[OpenClaw gateway<br/>jobs agent]
-    LLM[Ollama<br/>open-weight model]
+    LLM[OpenAI API<br/>or optional local Ollama]
   end
 
   DISCORD[Discord<br/>review & approval]

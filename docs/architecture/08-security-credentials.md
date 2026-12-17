@@ -38,7 +38,9 @@
 - Postgres, Redis and OpenClaw are reachable only on the internal Docker network.
 - `/webhook/intake` requires the n8n Header Auth credential. Company careers webhooks (Phase 4) use Header Auth, or an HMAC-SHA256 signature where the sender supports it (`n8n/code/hmac-verify.js`). The Discord webhook requires a valid Ed25519 signature.
 
-- `/webhook/research/command` (OpenClaw → n8n, lead research) requires its own Header Auth credential, an `X-Timestamp` within ±5 minutes and an `X-Idempotency-Key`, and accepts only read/propose commands. Lead research is the only part of the stack that sends prompts to an external model provider (Vertex AI). See [11](11-lead-research.md#security-spec-14).
+- `/webhook/research/command` (OpenClaw → n8n, lead research) requires its own Header Auth credential, an `X-Timestamp` within ±5 minutes and an `X-Idempotency-Key`, and accepts only read/propose commands. Lead research also sends prompts to Vertex AI (Gemini). See [11](11-lead-research.md#security-spec-14).
+
+- **Model egress**: with the default `OPENCLAW_MODEL=openai/…`, OpenClaw sends posting text, the AppWithAI profile, lead reports and drafts to the OpenAI API. `OPENAI_API_KEY` lives only in the server `.env` (it is read by the gateway, not by n8n), should be a project key with a spend limit, and is never posted in Discord or chat. Use the `local-llm` profile to keep this data on the host.
 
 ## Threat model (summary)
 
