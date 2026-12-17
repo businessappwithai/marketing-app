@@ -36,6 +36,9 @@
             input: ["text"],
             contextTokens: 16384,
             params: { num_ctx: 16384, thinking: false, keep_alive: "30m" },
+            // The jobs agent is text-in/JSON-out: never send tool schemas to
+            // the model (small local models otherwise emit stray tool calls).
+            compat: { supportsTools: false },
           },
         ],
       },

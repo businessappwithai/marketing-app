@@ -83,6 +83,7 @@ flowchart LR
 | [08 Security & credentials](08-security-credentials.md) | Credential rules, threat model, compliance |
 | [09 Deployment & ops](09-deployment-ops.md) | Compose topology, env, backups, monitoring |
 | [10 Roadmap](10-roadmap.md) | Phases, exit criteria, open questions |
+| [11 Lead research](11-lead-research.md) | Proposed: evidence-backed outbound lead discovery (Gemini Deep Research), draft |
 
 ## Glossary
 

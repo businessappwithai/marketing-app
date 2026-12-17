@@ -28,6 +28,7 @@ Start with [docs/architecture/00-overview.md](docs/architecture/00-overview.md).
 | [08 Security](docs/architecture/08-security-credentials.md) | Credential rules, threat model |
 | [09 Deployment & ops](docs/architecture/09-deployment-ops.md) | Compose, env, backups, monitoring |
 | [10 Roadmap](docs/architecture/10-roadmap.md) | Phases, scaffold status, open questions |
+| [11 Lead research](docs/architecture/11-lead-research.md) | Proposed outbound lead-research extension (draft, spec partly missing) |
 
 ## Repository layout
 
