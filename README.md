@@ -61,6 +61,18 @@ There are no npm dependencies. Node 20 or later is enough.
 
 ## Deploying
 
+**One command on a fresh Ubuntu/Debian server** (4 GB RAM, 2 vCPU, 20–25 GB disk; a DNS name pointing at it; ports 80/443 open). Run it from your own machine:
+
+```bash
+ssh root@SERVER 'DOMAIN=jobs.example.com ACME_EMAIL=you@example.com bash -s' < scripts/deploy.sh
+# as a sudo user:
+ssh you@SERVER 'sudo SSH_CLIENT="$SSH_CLIENT" DOMAIN=jobs.example.com ACME_EMAIL=you@example.com bash -s' < scripts/deploy.sh
+```
+
+[`scripts/deploy.sh`](scripts/deploy.sh) installs Docker from Docker's apt repository, clones this repo to `/opt/appwithai-jobs`, generates every secret on the server (`.env` and `/root/appwithai-credentials.txt`, both mode 600), allows only your SSH source IP to open the editor, starts the stack and waits for the bootstrap. Re-run the same command to update; the existing `.env` is kept. Afterwards add `OPENAI_API_KEY` to the server's `.env` yourself and continue with step 4 below.
+
+**Manual steps** (what the script automates):
+
 1. `cp .env.example .env`, then fill it in (`openssl rand -hex 32` for the keys). Put your OpenAI project key in `OPENAI_API_KEY` (server `.env` only; set a spend limit) and choose `OPENCLAW_MODEL`. See [runtime size](docs/architecture/09-deployment-ops.md#runtime-size).
    `openclaw/openclaw.json5` must be readable by uid 1000 (the gateway's user): `chmod 644 openclaw/openclaw.json5` if your checkout made it private.
 2. `docker compose up -d` starts **everything**: Postgres, Redis, n8n plus workers, Caddy, the OpenClaw gateway, and the one-shot `n8n-bootstrap`. Bootstrap creates the n8n owner from `.env`, stores the `OpenClaw API` credential, creates the Data Tables and seeds, and imports all workflows. Watch it with `docker compose logs -f n8n-bootstrap`. For a local model instead of OpenAI: `docker compose --profile local-llm up -d` with `OPENCLAW_MODEL=ollama/<OLLAMA_MODEL>`.
