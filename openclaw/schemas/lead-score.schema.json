@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "lead-score.schema.json",
+  "title": "OpenClaw score_lead response (component scores 0-100 + reasons + solution hypothesis)",
+  "type": "object",
+  "required": ["components", "reasons", "hypothesis"],
+  "additionalProperties": false,
+  "properties": {
+    "components": {
+      "type": "object",
+      "required": ["evidence_quality", "business_pain", "appwithai_fit", "commercial_intent", "reachability"],
+      "additionalProperties": false,
+      "properties": {
+        "evidence_quality": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "business_pain": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "appwithai_fit": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "commercial_intent": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "reachability": { "type": "integer", "minimum": 0, "maximum": 100 }
+      }
+    },
+    "reasons": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "type": "string", "maxLength": 300 } },
+    "hypothesis": {
+      "type": "object",
+      "required": ["fit_explanation", "application_boundary", "modules", "entities", "workflows", "reports", "risks", "assumptions"],
+      "additionalProperties": false,
+      "properties": {
+        "fit_explanation": { "type": "string", "minLength": 10, "maxLength": 1000 },
+        "application_boundary": { "type": "string", "maxLength": 600 },
+        "modules": { "type": "array", "maxItems": 12, "items": { "type": "string", "enum": ["entities", "forms", "business_rules", "workflows", "rbac", "reports", "dashboards", "integrations", "portal", "notifications", "mmd_model"] } },
+        "entities": { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 120 } },
+        "workflows": { "type": "array", "maxItems": 12, "items": { "type": "string", "maxLength": 200 } },
+        "reports": { "type": "array", "maxItems": 12, "items": { "type": "string", "maxLength": 200 } },
+        "risks": { "type": "array", "maxItems": 8, "items": { "type": "string", "maxLength": 300 } },
+        "assumptions": { "type": "array", "maxItems": 10, "items": { "type": "string", "maxLength": 300 } }
+      }
+    }
+  }
+}

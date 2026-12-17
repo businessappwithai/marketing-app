@@ -1,0 +1,49 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Unit tests (shared Code-node library + generated Code nodes)
+        run: npm test
+      - name: Workflows are up to date, valid and in sync with n8n/code
+        run: node scripts/validate-workflows.mjs
+      - name: No secrets committed
+        run: bash scripts/check-no-secrets.sh
+      - name: Sync script dry run
+        run: node scripts/n8n-sync.mjs --dry-run > /dev/null
+      - name: docker compose config
+        run: cp .env.example .env && docker compose config -q
+
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Internal markdown links resolve
+        run: node scripts/check-docs.mjs
+      - name: Mermaid diagrams render
+        run: |
+          mkdir -p /tmp/mmd
+          node scripts/check-docs.mjs --extract /tmp/mmd
+          echo '{"args":["--no-sandbox"]}' > /tmp/puppeteer.json
+          for f in /tmp/mmd/*.mmd; do
+            npx -y @mermaid-js/mermaid-cli@11 -p /tmp/puppeteer.json -i "$f" -o "${f%.mmd}.svg" >/dev/null || { echo "Mermaid failed: $f"; exit 1; }
+          done
+          echo "rendered $(ls /tmp/mmd/*.svg | wc -l) diagrams"

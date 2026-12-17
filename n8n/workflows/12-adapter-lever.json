@@ -1,0 +1,105 @@
+{
+  "name": "12 Adapter · Lever board",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "5df9a0f7-3397-78dc-91cf-a12b94783501",
+      "name": "When called by dispatcher",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.lever.co/v0/postings/{{ encodeURIComponent($json.board.identifier) }}",
+        "options": {
+          "timeout": 30000
+        },
+        "authentication": "none",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "mode",
+              "value": "json"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "AppWithAI-JobPipeline/0.1 (+self-hosted n8n)"
+            }
+          ]
+        }
+      },
+      "id": "fd0fce76-3263-bdb2-5b08-18a7ff651b19",
+      "name": "Fetch Lever postings",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n    const input = $('When called by dispatcher').first().json;\n    const jobs = $input.all().map((i) => i.json).filter((j) => j && j.id && j.text);\n    const now = new Date().toISOString();\n    const raw = jobs.map((job) => ({ kind: 'raw_posting', source_id: 'lever', external_id: String(job.id), url: job.hostedUrl, raw_payload: JSON.stringify({ job, board: input.board }), fetched_at: now }));\n    return [{ json: { kind: 'adapter_result', source_id: 'lever', raw_postings: raw, next_cursor: now, fetched: jobs.length, errors: 0 } }];"
+      },
+      "id": "c8d59bd7-83bf-0cf9-2df3-e30d6b87b3ba",
+      "name": "To raw postings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "When called by dispatcher": {
+      "main": [
+        [
+          {
+            "node": "Fetch Lever postings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Lever postings": {
+      "main": [
+        [
+          {
+            "node": "To raw postings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "generatedBy": "scripts/build-workflows.mjs"
+  }
+}

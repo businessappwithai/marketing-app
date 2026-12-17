@@ -1,0 +1,609 @@
+{
+  "name": "70 Research · commands & decisions",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "337318d0-36ca-3978-add9-55a7aedb37a1",
+      "name": "From Discord (50)",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "research/command",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "8159a01b-acc4-f70f-8d87-a1f6664484ef",
+      "name": "OpenClaw command webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        200
+      ],
+      "webhookId": "research-command",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Research Command Webhook (Header Auth)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n      // Header auth (n8n credential) + freshness + idempotency key: replays map to the same campaign id.\n      const j = $input.first().json;\n      const h = j.headers || {};\n      const b = j.body || {};\n      const ts = Number(h['x-timestamp'] || 0);\n      const key = String(h['x-idempotency-key'] || '');\n      let error = '';\n      if (!ts || Math.abs(Date.now() / 1000 - ts) > 300) error = 'stale or missing X-Timestamp';\n      else if (!/^[A-Za-z0-9_-]{8,64}$/.test(key)) error = 'missing X-Idempotency-Key (8-64 chars [A-Za-z0-9_-])';\n      else if (!['research', 'research-status', 'leads'].includes(b.command)) error = 'only research, research-status and leads are allowed from OpenClaw';\n      return [{ json: { source: 'openclaw', error, kind: 'command', command: b.command, sub: '', opts: b.options || {}, user_id: String(b.user_id || ''), guild_id: String(b.guild_id || ''), channel_id: String(b.channel_id || ''), idempotency_key: key, parsed: null } }];"
+      },
+      "id": "3d1bd33f-d8b7-2a68-77f7-c2f37cdb2b22",
+      "name": "Webhook input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n      const j = $input.first().json;\n      const i = j.interaction || {};\n      let command = '';\n      let sub = '';\n      let opts = {};\n      if (j.kind === 'command') {\n        command = i.data.name;\n        const o = (i.data && i.data.options) || [];\n        if (o[0] && (o[0].type === 1 || o[0].type === 2)) {\n          sub = o[0].name;\n          opts = Object.fromEntries((o[0].options || []).map((x) => [x.name, x.value]));\n        } else {\n          opts = Object.fromEntries(o.map((x) => [x.name, x.value]));\n        }\n      }\n      return [{ json: { source: 'discord', error: '', kind: j.kind, command, sub, opts, parsed: j.parsed || null, user_id: String(j.user_id || ''), guild_id: String(i.guild_id || ''), channel_id: String(i.channel_id || ''), idempotency_key: String(i.id || '') } }];"
+      },
+      "id": "a766582e-0e57-2af5-c60f-1000df86a2f3",
+      "name": "Discord input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n      return [$input.first()];"
+      },
+      "id": "3b9f5969-6750-ee2e-a4ca-e0dae0250a8c",
+      "name": "Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "settings"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "id": "059b80ab-9e26-a145-dcf7-2bab35b409ab",
+      "name": "Get settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "research_campaigns"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "id": "993d0726-e509-a9dc-cb01-1182cc78720a",
+      "name": "Get campaigns",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "leads"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "id": "bd78ced7-d486-aca2-7faf-3abb1d1a1dc4",
+      "name": "Get leads",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "approvals"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "entity_type",
+              "condition": "isNotEmpty"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "e0b1d6f9-f0cf-4f78-8f03-48e2345278ca",
+      "name": "Get research approvals",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1920,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "lead_evidence"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "lead_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Input').first().json.opts.lead_id || '__none__' }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "a1577b9d-83a1-4e81-8181-6ae76ded9077",
+      "name": "Get lead evidence",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2160,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "solution_hypotheses"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "id": "06aa87ee-6346-a906-c55e-814d43c8b91a",
+      "name": "Get hypotheses",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2400,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "outreach"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "id": "25e5a9c3-2985-dc58-f2f4-2da4651a00cf",
+      "name": "Get outreach",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2640,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared leads discord-verify\n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- BEGIN SHARED leads ----\nconst __lcrypto = require('crypto');\n\nconst LEAD_WEIGHTS = { evidence_quality: 0.3, business_pain: 0.2, appwithai_fit: 0.25, commercial_intent: 0.15, reachability: 0.1 };\nconst SIGNALS = ['expansion', 'manual_processes', 'hiring', 'regulatory_change', 'procurement', 'customer_complaints', 'technology_gaps', 'growth_funding', 'industry_directory', 'job_posting'];\n\nfunction __lsha(s) {\n  return __lcrypto.createHash('sha256').update(String(s)).digest('hex');\n}\n\n// Deterministic JSON (sorted keys) so the same content always hashes the same.\nfunction stableStringify(v) {\n  if (v === null || typeof v !== 'object') return JSON.stringify(v === undefined ? null : v);\n  if (Array.isArray(v)) return '[' + v.map(stableStringify).join(',') + ']';\n  return '{' + Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => JSON.stringify(k) + ':' + stableStringify(v[k])).join(',') + '}';\n}\n\n// Binds an approval to the exact content approved. Re-computed before acting.\nfunction approvalContentHash(content) {\n  return __lsha(stableStringify(content));\n}\n\n// The part of a campaign a research approval covers (what will be sent to the provider and what it may cost).\nfunction campaignApprovalContent(c) {\n  return {\n    campaign_id: c.campaign_id, objective: c.objective, industries: c.industries, geographies: c.geographies, icp: c.icp,\n    provider: c.provider, agent_id: c.agent_id, prompt: c.prompt, cost_ceiling_usd: Number(c.cost_ceiling_usd || 0),\n  };\n}\n\nfunction __clip(s, n) {\n  return String(s == null ? '' : s).replace(/[\\u0000-\\u001f]+/g, ' ').trim().slice(0, n);\n}\n\n/**\n * Validates a /research command. opts: {objective, industries, geographies, icp, name, cost_ceiling}.\n * S: settings map. Returns {error} or {campaign}.\n */\nfunction validateCampaignCommand(opts, S, ctx) {\n  const o = opts || {};\n  const objective = __clip(o.objective, 1000);\n  if (objective.length < 15) return { error: 'objective must describe the market in at least 15 characters' };\n  if (/password|cookie|captcha|login/i.test(objective)) return { error: 'research objectives must not involve credentials, logins or CAPTCHAs' };\n  const defCeiling = Number(S.research_default_cost_ceiling_usd || 10);\n  const ceiling = o.cost_ceiling === undefined || o.cost_ceiling === '' ? defCeiling : Number(o.cost_ceiling);\n  if (!Number.isFinite(ceiling) || ceiling <= 0) return { error: 'cost_ceiling must be a positive number (USD)' };\n  if (ceiling > Number(S.research_monthly_budget_usd || 100)) return { error: `cost_ceiling exceeds the monthly budget (${S.research_monthly_budget_usd} USD)` };\n  const now = ctx.now || new Date().toISOString();\n  const campaign = {\n    campaign_id: ctx.campaign_id,\n    name: __clip(o.name, 120) || objective.slice(0, 60),\n    objective,\n    industries: __clip(o.industries, 300),\n    geographies: __clip(o.geographies, 300),\n    icp: __clip(o.icp, 600),\n    provider: String(S.research_provider || 'gemini_deep_research'),\n    agent_id: String(S.research_agent_id || ''),\n    prompt: '',\n    requested_by: String(ctx.user_id || ''),\n    guild_id: String(ctx.guild_id || ''),\n    channel_id: String(ctx.channel_id || ''),\n    cost_ceiling_usd: ceiling,\n    cost_estimate_usd: Number(S.research_cost_estimate_usd || 5),\n    cost_actual_usd: 0,\n    parent_lead_id: String(ctx.parent_lead_id || ''),\n    status: 'awaiting_approval',\n    status_reason: '',\n    interaction_id: '',\n    created_at: now, approved_at: null, started_at: null, completed_at: null, updated_at: now,\n  };\n  return { campaign };\n}\n\nfunction renderResearchPrompt(template, c) {\n  const body = String(template || '').replace(/^---\\n[\\s\\S]*?\\n---\\n?/, '').trim();\n  const v = { objective: c.objective, industries: c.industries || 'any', geographies: c.geographies || 'any', icp: c.icp || 'not specified' };\n  return body.replace(/\\{\\{(\\w+)\\}\\}/g, (m, k) => (k in v ? String(v[k]) : m));\n}\n\n// Month-to-date provider spend (actual where known, else estimate) for campaigns that started.\nfunction budgetCheck(campaigns, estimate, monthlyBudget, nowIso) {\n  const month = String(nowIso || new Date().toISOString()).slice(0, 7);\n  const spent = (campaigns || [])\n    .filter((c) => c.started_at && String(c.started_at).slice(0, 7) === month)\n    .reduce((s, c) => s + Number(c.cost_actual_usd || c.cost_estimate_usd || 0), 0);\n  const budget = Number(monthlyBudget || 0);\n  return { month, spent: Math.round(spent * 100) / 100, budget, over_budget: spent + Number(estimate || 0) > budget };\n}\n\nconst ORG_SUFFIXES = /\\b(inc|incorporated|ltd|limited|llc|llp|plc|gmbh|ag|sa|sas|bv|nv|pvt|private|pte|co|corp|corporation|company|group|holdings)\\b\\.?/g;\n\nfunction normalizeOrgName(name) {\n  return String(name || '').toLowerCase().normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '')\n    .replace(/&/g, ' and ').replace(/[^a-z0-9 ]+/g, ' ').replace(ORG_SUFFIXES, ' ').replace(/\\s+/g, ' ').trim();\n}\n\nfunction domainOf(url) {\n  try {\n    const u = new URL(/^https?:\\/\\//i.test(String(url)) ? String(url) : `https://${url}`);\n    return u.hostname.toLowerCase().replace(/^www\\./, '');\n  } catch (e) {\n    return '';\n  }\n}\n\n// Organization key: website domain when known (stable across spellings), else normalized name.\nfunction orgKey(name, website) {\n  const d = website ? domainOf(website) : '';\n  return 'O-' + __lsha(d ? `domain:${d}` : `name:${normalizeOrgName(name)}`).slice(0, 20);\n}\n\nfunction leadIdFor(orgKeyValue) {\n  return 'L-' + __lsha(orgKeyValue).slice(0, 20);\n}\n\nfunction evidenceIdFor(leadId, url, claim) {\n  return 'E-' + __lsha(`${leadId}|${url}|${String(claim).toLowerCase().trim()}`).slice(0, 20);\n}\n\n/**\n * Evidence rule (spec §8): named organization + business problem + at least one direct source,\n * or two independent (different domains) indirect sources. Inferences and non-https URLs do not count.\n */\nfunction checkEvidence(c) {\n  if (!c || String(c.organization || '').trim().length < 2) return { ok: false, reason: 'no named organization' };\n  if (String(c.problem || '').trim().length < 5) return { ok: false, reason: 'no business problem stated' };\n  const ev = (c.evidence || []).filter((e) => e && /^https:\\/\\/[^\\s]+\\.[^\\s]+/.test(String(e.url || '')) && !e.is_inference);\n  if (!ev.length) return { ok: false, reason: 'no verifiable evidence URL' };\n  if (ev.some((e) => e.source_type === 'direct')) return { ok: true, reason: 'direct source' };\n  const domains = new Set(ev.filter((e) => e.source_type === 'indirect').map((e) => domainOf(e.url)).filter(Boolean));\n  if (domains.size >= 2) return { ok: true, reason: `${domains.size} independent indirect sources` };\n  return { ok: false, reason: 'needs one direct or two independent indirect sources' };\n}\n\nfunction weightedScore(components) {\n  let total = 0;\n  for (const [k, w] of Object.entries(LEAD_WEIGHTS)) {\n    const v = Math.max(0, Math.min(100, Number((components || {})[k]) || 0));\n    total += v * w;\n  }\n  return Math.round(total);\n}\n\n// Bands (spec §8). Missing evidence can never be overridden by a score.\nfunction leadBand(score, evidenceOk) {\n  if (!evidenceOk) return 'quarantined';\n  if (score >= 80) return 'high_priority';\n  if (score >= 65) return 'review';\n  if (score >= 40) return 'research_only';\n  return 'rejected';\n}\n\n// Outreach drafts: every claim must cite evidence of THIS lead; returns a list of problems.\nfunction checkOutreachClaims(draft, evidenceIds, appwithaiUrl) {\n  const ids = new Set(evidenceIds || []);\n  const problems = [];\n  for (const c of (draft && draft.claims) || []) {\n    if (!ids.has(c.evidence_id)) problems.push(`unsupported claim: \"${String(c.text).slice(0, 80)}\" (${c.evidence_id || 'no evidence id'})`);\n  }\n  const body = String((draft && draft.body) || '');\n  const urls = body.match(/https?:\\/\\/[^\\s)>\\]]+/g) || [];\n  for (const u of urls) if (!appwithaiUrl || !u.startsWith(String(appwithaiUrl).replace(/\\/$/, ''))) problems.push(`unexpected link in body: ${u}`);\n  if (!/unsubscribe|opt[ -]?out|not interested|no further/i.test(body)) problems.push('missing opt-out sentence');\n  return problems;\n}\n\n/**\n * Normalizes a Gemini Interactions API response (create or GET). Tolerant of field naming,\n * because the managed Deep Research agent is Preview: {id, status, text, citations[], usage, error}.\n */\nfunction parseResearchInteraction(res) {\n  const r = res || {};\n  const id = String(r.id || r.name || r.interaction_id || '').split('/').pop();\n  const raw = String(r.status || r.state || '').toLowerCase();\n  const status = /complete|succeed|done/.test(raw) ? 'completed'\n    : /fail|error/.test(raw) ? 'failed'\n      : /cancel/.test(raw) ? 'cancelled'\n        : /progress|running|pending|queued|active|created/.test(raw) ? 'in_progress' : (raw ? 'unknown' : 'in_progress');\n  const outputs = Array.isArray(r.outputs) ? r.outputs : Array.isArray(r.output) ? r.output : [];\n  const texts = [];\n  const citations = [];\n  const seen = new Set();\n  const addCite = (a) => {\n    const url = a && (a.url || a.uri || (a.web && a.web.uri) || a.source);\n    if (!url || seen.has(url)) return;\n    seen.add(url);\n    citations.push({ url: String(url), title: String(a.title || (a.web && a.web.title) || '') });\n  };\n  for (const o of outputs) {\n    if (o && typeof o.text === 'string') texts.push(o.text);\n    for (const a of (o && (o.annotations || o.citations)) || []) addCite(a);\n    for (const p of (o && o.content && o.content.parts) || []) if (typeof p.text === 'string') texts.push(p.text);\n  }\n  for (const a of r.citations || r.annotations || []) addCite(a);\n  const err = r.error ? String(r.error.message || r.error) : '';\n  return { id, status: err && status !== 'completed' ? 'failed' : status, raw_status: raw, text: texts.join('\\n\\n'), citations, usage: r.usage || r.usage_metadata || r.usageMetadata || null, error: err };\n}\n\nfunction hasRole(userId, idsCsv) {\n  return String(idsCsv || '').split(',').map((x) => x.trim()).filter(Boolean).includes(String(userId));\n}\n\n// Server/channel allowlists (spec §14). Empty or placeholder settings deny everything.\nfunction discordContextAllowed(guildId, channelId, S) {\n  const list = (v) => String(v || '').split(',').map((x) => x.trim()).filter((x) => x && !x.startsWith('REPLACE'));\n  const guilds = list(S.discord_guild_ids);\n  const channels = list(S.discord_command_channel_ids);\n  if (!guilds.length || !channels.length) return 'guild/channel allowlist not configured';\n  if (!guilds.includes(String(guildId))) return 'this server is not allowed';\n  if (!channels.includes(String(channelId))) return 'commands are not allowed in this channel';\n  return '';\n}\n\nfunction __btn(style, label, customId) {\n  return { type: 2, style, label, custom_id: customId };\n}\n\nfunction buildPlanCard(c, approval, budget, buildId) {\n  const over = budget && budget.over_budget;\n  return {\n    content: `:mag: **Research plan \\`${c.campaign_id}\\`** requested by <@${c.requested_by}>${over ? '\\n:warning: **Over the monthly budget: owner approval required.**' : ''}`,\n    embeds: [{\n      title: c.name.slice(0, 250),\n      description: c.objective.slice(0, 1500),\n      fields: [\n        { name: 'Industries', value: c.industries || 'any', inline: true },\n        { name: 'Geographies', value: c.geographies || 'any', inline: true },\n        { name: 'Provider', value: `${c.provider} · ${c.agent_id}`.slice(0, 1000), inline: false },\n        { name: 'Cost', value: `estimate ${c.cost_estimate_usd} USD · ceiling ${c.cost_ceiling_usd} USD${budget ? ` · month ${budget.spent}/${budget.budget} USD` : ''}`, inline: false },\n        { name: 'Content hash', value: `\\`${String(approval.content_hash).slice(0, 16)}\\``, inline: true },\n      ],\n    }],\n    components: [{ type: 1, components: [\n      __btn(3, 'Approve research', buildId('approve_research', approval.approval_id, approval.nonce)),\n      __btn(4, 'Reject', buildId('reject_research', approval.approval_id, approval.nonce)),\n    ] }],\n    allowed_mentions: { parse: [] },\n  };\n}\n\nfunction buildLeadCard(lead, evidence, approval, buildId) {\n  const ev = (evidence || []).slice(0, 5).map((e, i) => `${i + 1}. ${String(e.claim).slice(0, 140)} — <${e.url}>`).join('\\n') || '_none_';\n  return {\n    content: `:office: **Lead \\`${lead.lead_id}\\`** · ${lead.band} · **${lead.score_total}/100**`,\n    embeds: [{\n      title: String(lead.organization).slice(0, 250),\n      description: String(lead.problem).slice(0, 1000),\n      fields: [\n        { name: 'Signal', value: String(lead.intent_signal || lead.signals || '—').slice(0, 1000), inline: false },\n        { name: 'Score', value: `evidence ${lead.score_evidence} · pain ${lead.score_pain} · fit ${lead.score_fit} · intent ${lead.score_intent} · reach ${lead.score_reach}`, inline: false },\n        { name: 'Why', value: String(lead.score_reasons || '—').slice(0, 1000), inline: false },\n        { name: 'Evidence', value: ev.slice(0, 1024), inline: false },\n      ],\n    }],\n    components: [{ type: 1, components: [\n      __btn(3, 'Approve lead', buildId('approve_lead', approval.approval_id, approval.nonce)),\n      __btn(2, 'Research more', buildId('more_research', approval.approval_id, approval.nonce)),\n      __btn(4, 'Reject', buildId('reject_lead', approval.approval_id, approval.nonce)),\n    ] }],\n    allowed_mentions: { parse: [] },\n  };\n}\n// Approval rows for research entities (shared `approvals` table; entity_type ≠ '' marks them).\nfunction newApproval(entityType, entityId, requestedAction, contentHash, ttlHours, channelId, nowIso, fixedId) {\n  const now = nowIso || new Date().toISOString();\n  return {\n    approval_id: fixedId || __lcrypto.randomUUID(), posting_key: '', proposal_id: '', discord_message_id: '', discord_channel_id: String(channelId || ''),\n    action: '', status: 'pending', nonce: __lcrypto.randomBytes(9).toString('hex'), decided_by: '', decided_at: null,\n    expires_at: new Date(Date.parse(now) + Number(ttlHours || 72) * 3600000).toISOString(), snooze_until: null,\n    entity_type: entityType, entity_id: entityId, requested_action: requestedAction, content_hash: contentHash || '', reason: '', created_at: now,\n  };\n}\n\n// Full updated approval row; a fresh nonce makes every older button stale (one approval = one action).\nfunction decideApproval(approval, status, action, userId, nowIso, reason) {\n  return { ...approval, status, action, decided_by: String(userId || ''), decided_at: nowIso || new Date().toISOString(), reason: String(reason || approval.reason || '').slice(0, 300), nonce: __lcrypto.randomBytes(9).toString('hex') };\n}\n\nconst RESEARCH_COMMANDS = ['research', 'research-status', 'research-cancel', 'leads', 'lead', 'outreach', 'system'];\nconst RESEARCH_ACTIONS = ['approve_research', 'reject_research', 'approve_lead', 'reject_lead', 'more_research', 'approve_brief', 'reject_brief', 'approve_outreach', 'reject_outreach'];\n// ---- END SHARED leads ----\n\n// ---- BEGIN SHARED discord-verify ----\nconst __dcrypto = require('crypto');\nconst ED25519_SPKI_PREFIX = '302a300506032b6570032100';\n\n/**\n * @param {string} publicKeyHex Discord application public key (hex, 32 bytes)\n * @param {string} signatureHex X-Signature-Ed25519 header\n * @param {string} timestamp    X-Signature-Timestamp header\n * @param {string|Buffer} rawBody exact request body bytes\n * @param {number} [nowSec]     for tests; rejects timestamps older/newer than 5 min\n */\nfunction verifyDiscordSignature(publicKeyHex, signatureHex, timestamp, rawBody, nowSec) {\n  try {\n    if (!publicKeyHex || !signatureHex || !timestamp) return false;\n    const now = typeof nowSec === 'number' ? nowSec : Math.floor(Date.now() / 1000);\n    if (Math.abs(now - Number(timestamp)) > 300) return false;\n    const key = __dcrypto.createPublicKey({\n      key: Buffer.from(ED25519_SPKI_PREFIX + publicKeyHex, 'hex'),\n      format: 'der',\n      type: 'spki',\n    });\n    const msg = Buffer.concat([Buffer.from(String(timestamp)), Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(String(rawBody))]);\n    return __dcrypto.verify(null, msg, key, Buffer.from(signatureHex, 'hex'));\n  } catch (e) {\n    return false;\n  }\n}\n\nconst ACTIONS = [\n  'submit', 'confirm_submit', 'open_link', 'mark_applied', 'reject', 'snooze', 'regenerate', 'retry',\n  // lead research (docs/architecture/11-lead-research.md)\n  'approve_research', 'reject_research', 'approve_lead', 'reject_lead', 'more_research',\n  'approve_brief', 'reject_brief', 'approve_outreach', 'reject_outreach',\n];\n\nfunction buildCustomId(action, approvalId, nonce) {\n  if (!ACTIONS.includes(action)) throw new Error(`unknown action ${action}`);\n  const id = `act:${action}:${approvalId}:${nonce}`;\n  if (id.length > 100) throw new Error('custom_id exceeds 100 chars');\n  return id;\n}\n\nfunction parseCustomId(customId) {\n  const m = /^act:([a-z_]+):([A-Za-z0-9-]+):([A-Za-z0-9]+)$/.exec(String(customId || ''));\n  if (!m || !ACTIONS.includes(m[1])) return null;\n  return { action: m[1], approval_id: m[2], nonce: m[3] };\n}\n\n/** Returns an error string, or '' when the approval may be acted on. */\nfunction checkApproval(approval, parsed, userId, approverIds, nowIso) {\n  if (!approverIds.includes(String(userId))) return 'not_authorized';\n  if (!approval) return 'unknown_approval';\n  if (approval.nonce !== parsed.nonce) return 'stale_nonce';\n  if (parsed.action === 'retry') {\n    if (approval.status !== 'failed') return `bad_status:${approval.status}`;\n  } else if (approval.status !== 'pending') {\n    return `bad_status:${approval.status}`;\n  }\n  if (approval.expires_at && new Date(approval.expires_at) < new Date(nowIso || Date.now())) return 'expired';\n  return '';\n}\n// ---- END SHARED discord-verify ----\n\n// ---- node logic ----\n      const S = Object.fromEntries($('Get settings').all().map((i) => [i.json.setting_key, String(i.json.value ?? '')]));\n      const inp = $('Input').first().json;\n      const now = new Date().toISOString();\n      const all = (n) => $(n).all().map((i) => i.json).filter((r) => Object.keys(r).length);\n      const campaigns = all('Get campaigns').filter((c) => c.campaign_id);\n      const leads = all('Get leads').filter((l) => l.lead_id);\n      const approvals = all('Get research approvals').filter((a) => a.approval_id);\n      const hyps = all('Get hypotheses').filter((h) => h.hypothesis_id);\n      const outreachRows = all('Get outreach').filter((o) => o.outreach_id);\n      const evidence = all('Get lead evidence').filter((e) => e.evidence_id);\n      const uid = inp.user_id;\n      const isOwner = hasRole(uid, S.discord_owner_ids);\n      const isReviewer = isOwner || hasRole(uid, S.discord_approver_ids);\n      const paused = S.system_paused === 'true';\n      const leadsChannel = S.discord_channel_leads;\n      const ops = [];\n      const followups = [];\n      const discord = [];\n      const audit = { actor: `discord:${uid || inp.source}`, action: `${inp.command || (inp.parsed && inp.parsed.action) || 'unknown'}${inp.sub ? ':' + inp.sub : ''}`, correlation_id: inp.idempotency_key };\n      const eph = (content, extra) => ({ type: 4, data: { content: String(content).slice(0, 1900), flags: 64, allowed_mentions: { parse: [] }, ...(extra || {}) } });\n      const update = (content) => ({ type: 7, data: { content: String(content).slice(0, 1900), embeds: [], components: [], allowed_mentions: { parse: [] } } });\n      const done = (response, extra) => [{ json: { response, ops, followups, discord, audit, source: inp.source, http_status: 200, ...(extra || {}) } }];\n      const put = (table, row, before) => ops.push({ table, row, before: before || null });\n      const latestHyp = (leadId) => hyps.filter((h) => h.lead_id === leadId).sort((a, b) => Number(b.version || 0) - Number(a.version || 0))[0];\n      const mutating = ['research', 'research-cancel', 'lead', 'outreach', 'approve_research', 'approve_lead', 'more_research', 'approve_brief', 'approve_outreach'];\n\n      if (inp.error) return done({ error: inp.error }, { http_status: 400 });\n      if (inp.source === 'discord') {\n        const ctxErr = discordContextAllowed(inp.guild_id, inp.channel_id, S);\n        if (ctxErr) return done(eph(`Not allowed: ${ctxErr}.`));\n        if (!isReviewer) return done(eph('You are not allowed to use research commands.'));\n      }\n      const what = inp.kind === 'component' ? inp.parsed.action : inp.command;\n      if (paused && mutating.includes(what) && !(inp.command === 'system')) return done(eph(':pause_button: The system is paused (`/system resume` to continue).'));\n\n      // New campaign (also used for follow-up research on a lead). Idempotent per interaction/idempotency key.\n      const startCampaign = (opts, parentLead) => {\n        const crypto = require('crypto');\n        const campaign_id = 'C-' + crypto.createHash('sha256').update(`${inp.source}|${inp.idempotency_key}|${parentLead ? parentLead.lead_id : ''}`).digest('hex').slice(0, 12);\n        const existing = campaigns.find((c) => c.campaign_id === campaign_id);\n        if (existing) return { existing };\n        const v = validateCampaignCommand(opts, S, { campaign_id, user_id: uid, guild_id: inp.guild_id, channel_id: inp.channel_id, now, parent_lead_id: parentLead ? parentLead.lead_id : '' });\n        if (v.error) return { error: v.error };\n        const c = v.campaign;\n        c.prompt = renderResearchPrompt(\"---\\nprompt: research_campaign\\nversion: 1\\nprovider: gemini_deep_research\\n---\\n\\nResearch the market described below and identify **organizations with a documented operational need** that a configurable business application (structured data, forms, business rules, approval workflows, role-based access, reports and dashboards) could materially improve.\\n\\nObjective: {{objective}}\\nIndustries: {{industries}}\\nGeographies: {{geographies}}\\nIdeal customer profile: {{icp}}\\n\\nLook for these signals: expansion (new sites, branches, distribution centres), manual processes (spreadsheets, email approvals, paper forms), hiring for operations/ERP/reporting roles, regulatory change (new reporting, audit, traceability obligations), procurement notices and RFPs for business systems, repeated public customer complaints about booking/delivery/billing/status, technology gaps (disconnected legacy systems), growth funding with visible operating complexity, and freelance/job postings requesting ERP/CRM/inventory/workflow systems.\\n\\nRules:\\n- Every claim must cite a **traceable source URL** with title, publisher and publication date when available.\\n- Clearly separate **fact** (stated in a source) from **inference** (your interpretation). Label inferences.\\n- Do not guess unavailable data. Write \\\"unknown\\\" instead.\\n- Organization-level public information only. Do **not** collect personal data about individuals beyond public role titles.\\n- A directory listing alone is not evidence of need.\\n- Respect source terms: do not use content behind logins or paywalls.\\n\\nOutput a report with: an executive summary; then one section per organization containing name, website, industry, locations, the business problem, the intent signal, a legitimate organizational contact route (e.g. a public contact page), and a numbered list of claims, each with its source URL, title, publisher, date and a short supporting excerpt.\\n\", c);\n        const budget = budgetCheck(campaigns, c.cost_estimate_usd, S.research_monthly_budget_usd, now);\n        const over = budget.over_budget || c.cost_estimate_usd > c.cost_ceiling_usd;\n        const ap = newApproval('campaign', c.campaign_id, over ? 'start_research_owner' : 'start_research', approvalContentHash(campaignApprovalContent(c)), S.approval_ttl_hours, leadsChannel, now);\n        put('research_campaigns', c);\n        put('approvals', ap);\n        return { campaign: c, card: buildPlanCard(c, ap, budget, buildCustomId) };\n      };\n\n      if (inp.kind === 'command') {\n        const o = inp.opts || {};\n        switch (inp.command) {\n          case 'research': {\n            const r = startCampaign(o, null);\n            if (r.error) return done(eph(`Cannot start research: ${r.error}.`), { http_status: 400 });\n            if (r.existing) return done(eph(`Campaign \\`${r.existing.campaign_id}\\` already exists (status ${r.existing.status}).`), { campaign_id: r.existing.campaign_id });\n            if (inp.source === 'openclaw') {\n              discord.push({ channel: leadsChannel, message: r.card });\n              return done({ campaign_id: r.campaign.campaign_id, status: r.campaign.status }, { http_status: 202 });\n            }\n            return done({ type: 4, data: r.card }, { campaign_id: r.campaign.campaign_id });\n          }\n          case 'research-status': {\n            const list = o.campaign_id ? campaigns.filter((c) => c.campaign_id === o.campaign_id) : campaigns.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 8);\n            const lines = list.map((c) => `\\`${c.campaign_id}\\` **${c.status}**${c.status_reason ? ` (${c.status_reason})` : ''} · ${String(c.name).slice(0, 60)} · cost ${c.cost_actual_usd || 0}/${c.cost_ceiling_usd} USD`);\n            if (inp.source === 'openclaw') return done({ campaigns: list.map((c) => ({ campaign_id: c.campaign_id, status: c.status, name: c.name })) });\n            return done(eph(lines.join('\\n') || 'No campaigns yet.'));\n          }\n          case 'research-cancel': {\n            if (!isOwner) return done(eph('Only an owner can cancel research.'));\n            const c = campaigns.find((x) => x.campaign_id === o.campaign_id);\n            if (!c) return done(eph('Unknown campaign.'));\n            if (!['approved', 'researching', 'awaiting_approval'].includes(c.status)) return done(eph(`Campaign is ${c.status}; nothing to cancel.`));\n            if (c.status === 'researching' && c.interaction_id) {\n              put('research_campaigns', { ...c, status: 'cancelling', updated_at: now }, c);\n              followups.push({ workflow: '72-research-start', input: { action: 'cancel', campaign_id: c.campaign_id } });\n            } else {\n              put('research_campaigns', { ...c, status: 'cancelled', status_reason: `cancelled_by:${uid}`, updated_at: now }, c);\n            }\n            return done(eph(`:stop_sign: Cancelling \\`${c.campaign_id}\\`.`));\n          }\n          case 'leads': {\n            const min = Number(o.min_score || 0);\n            const list = leads.filter((l) => Number(l.score_total || 0) >= min && (!o.campaign_id || l.campaign_id === o.campaign_id) && (!o.band || l.band === o.band) && (!o.status || l.status === o.status))\n              .sort((a, b) => Number(b.score_total || 0) - Number(a.score_total || 0)).slice(0, 15);\n            if (inp.source === 'openclaw') return done({ leads: list.map((l) => ({ lead_id: l.lead_id, organization: l.organization, score: l.score_total, band: l.band, status: l.status })) });\n            return done(eph(list.map((l) => `\\`${l.lead_id}\\` **${l.score_total}** ${l.band} · ${l.status} · ${String(l.organization).slice(0, 60)}`).join('\\n') || 'No leads match.'));\n          }\n          case 'lead': {\n            const lead = leads.find((l) => l.lead_id === o.lead_id);\n            if (!lead) return done(eph('Unknown lead id.'));\n            const pending = approvals.find((a) => a.entity_type === 'lead' && a.entity_id === lead.lead_id && a.status === 'pending');\n            switch (inp.sub) {\n              case 'evidence': {\n                const lines = evidence.map((e, i) => `**[${i + 1}] ${e.source_type}** ${String(e.claim).slice(0, 200)}\\n<${e.url}> · ${e.publisher || ''} ${e.published_at || ''} · retrieved ${String(e.retrieved_at || '').slice(0, 10)}`);\n                return done(eph(`**${lead.organization}** · ${lead.score_total}/100 (${lead.band})\\nWhy: ${lead.score_reasons || '—'}\\n\\n${lines.join('\\n') || 'No evidence stored.'}`));\n              }\n              case 'approve':\n              case 'reject': {\n                if (!pending) return done(eph(`No pending review for this lead (status ${lead.status}).`));\n                const approve = inp.sub === 'approve';\n                if (!approve && !o.reason) return done(eph('A rejection reason is required (`reason`).'));\n                put('approvals', decideApproval(pending, approve ? 'approved' : 'rejected', approve ? 'approve_lead' : 'reject_lead', uid, now, o.reason), pending);\n                put('leads', { ...lead, status: approve ? 'approved' : 'rejected', rejection_reason: approve ? '' : String(o.reason).slice(0, 300), updated_at: now }, lead);\n                return done(eph(approve ? ':white_check_mark: Lead approved — an owner can now run `/lead build-appwithai`.' : ':x: Lead rejected.'));\n              }\n              case 'research-more': {\n                const r = startCampaign({ objective: `Follow-up research on ${lead.organization}: verify and deepen evidence for \"${lead.problem}\"${o.focus ? `; focus: ${o.focus}` : ''}`, name: `Follow-up: ${lead.organization}`, cost_ceiling: o.cost_ceiling }, lead);\n                if (r.error) return done(eph(`Cannot start follow-up: ${r.error}.`));\n                if (r.existing) return done(eph(`Follow-up \\`${r.existing.campaign_id}\\` already exists.`));\n                return done({ type: 4, data: r.card });\n              }\n              case 'build-appwithai': {\n                if (!isOwner) return done(eph('Only an owner can build an AppWithAI brief.'));\n                if (lead.status !== 'approved') return done(eph(`Lead must be approved first (status ${lead.status}).`));\n                followups.push({ workflow: '75-appwithai-brief', input: { lead_id: lead.lead_id, requested_by: uid } });\n                put('leads', { ...lead, status: 'brief_building', updated_at: now }, lead);\n                return done(eph(':hammer_and_wrench: Building the AppWithAI brief — it will be posted for owner approval.'));\n              }\n              default:\n                return done(eph('Unknown /lead subcommand.'));\n            }\n          }\n          case 'outreach': {\n            if (!isOwner) return done(eph('Only an owner can use outreach commands.'));\n            if (inp.sub === 'send') {\n              return done(eph(S.outreach_send_enabled === 'true'\n                ? 'No authorized delivery connector is configured yet. Nothing was sent.'\n                : ':no_entry: Outreach sending is disabled (`settings.outreach_send_enabled = false`). Nothing was sent.'));\n            }\n            const lead = leads.find((l) => l.lead_id === o.lead_id);\n            const h = lead && latestHyp(lead.lead_id);\n            if (!lead || !h) return done(eph('Unknown lead or no solution hypothesis.'));\n            if (h.status !== 'brief_approved') return done(eph(`The AppWithAI brief must be approved first (status ${h.status}).`));\n            followups.push({ workflow: '76-outreach-draft', input: { lead_id: lead.lead_id, hypothesis_id: h.hypothesis_id, requested_by: uid } });\n            return done(eph(':memo: Drafting outreach — it will be posted for owner approval. Sending stays disabled.'));\n          }\n          case 'system': {\n            if (!isOwner) return done(eph('Only an owner can pause or resume the system.'));\n            const pause = inp.sub === 'pause';\n            put('settings', { setting_key: 'system_paused', value: pause ? 'true' : 'false' });\n            if (pause) discord.push({ channel: S.discord_channel_ops, message: { content: `:pause_button: System paused by <@${uid}>: schedules, research starts and external actions are stopped.`, allowed_mentions: { parse: [] } } });\n            return done(eph(pause ? ':pause_button: Paused: scheduled research, research starts and all external mutating actions are stopped.' : ':arrow_forward: Resumed.'));\n          }\n          default:\n            return done(eph('Unknown command.'));\n        }\n      }\n\n      // Buttons on plan / lead / brief / outreach cards.\n      const p = inp.parsed;\n      const approval = approvals.find((a) => a.approval_id === p.approval_id);\n      const err = checkApproval(approval, p, uid, [...String(S.discord_approver_ids || '').split(','), ...String(S.discord_owner_ids || '').split(',')].map((x) => x.trim()).filter(Boolean), now);\n      if (err) return done(eph(`Cannot act on this item: ${err}.`));\n      const ownerOnly = ['approve_brief', 'reject_brief', 'approve_outreach', 'reject_outreach'].includes(p.action) || approval.requested_action === 'start_research_owner';\n      if (ownerOnly && !isOwner) return done(eph('This decision needs an owner.'));\n      const who = `<@${uid}>`;\n      switch (p.action) {\n        case 'approve_research':\n        case 'reject_research': {\n          const c = campaigns.find((x) => x.campaign_id === approval.entity_id);\n          if (!c || c.status !== 'awaiting_approval') return done(eph('Campaign is not awaiting approval.'));\n          if (p.action === 'reject_research') {\n            put('approvals', decideApproval(approval, 'rejected', 'reject_research', uid, now), approval);\n            put('research_campaigns', { ...c, status: 'rejected', status_reason: `rejected_by:${uid}`, updated_at: now }, c);\n            return done(update(`:x: Research \\`${c.campaign_id}\\` rejected by ${who}.`));\n          }\n          if (approvalContentHash(campaignApprovalContent(c)) !== approval.content_hash) return done(eph('The campaign changed after this card was created; request a new plan.'));\n          put('approvals', decideApproval(approval, 'approved', 'start_research', uid, now), approval);\n          put('research_campaigns', { ...c, status: 'approved', approved_at: now, updated_at: now }, c);\n          followups.push({ workflow: '72-research-start', input: { action: 'start', campaign_id: c.campaign_id, approval_id: approval.approval_id } });\n          return done(update(`:white_check_mark: Research \\`${c.campaign_id}\\` approved by ${who} (ceiling ${c.cost_ceiling_usd} USD). Starting…`));\n        }\n        case 'approve_lead':\n        case 'reject_lead': {\n          const lead = leads.find((l) => l.lead_id === approval.entity_id);\n          if (!lead) return done(eph('Lead not found.'));\n          const ok = p.action === 'approve_lead';\n          put('approvals', decideApproval(approval, ok ? 'approved' : 'rejected', p.action, uid, now, ok ? '' : 'rejected via review card'), approval);\n          put('leads', { ...lead, status: ok ? 'approved' : 'rejected', rejection_reason: ok ? '' : 'rejected via review card (use /lead reject for a reason)', updated_at: now }, lead);\n          return done(update(ok ? `:white_check_mark: **${lead.organization}** approved by ${who}. Next: \\`/lead build-appwithai lead_id:${lead.lead_id}\\` (owner).` : `:x: **${lead.organization}** rejected by ${who}.`));\n        }\n        case 'more_research': {\n          const lead = leads.find((l) => l.lead_id === approval.entity_id);\n          if (!lead) return done(eph('Lead not found.'));\n          const r = startCampaign({ objective: `Follow-up research on ${lead.organization}: verify and deepen evidence for \"${lead.problem}\"`, name: `Follow-up: ${lead.organization}` }, lead);\n          if (r.error) return done(eph(`Cannot start follow-up: ${r.error}.`));\n          if (r.existing) return done(eph(`Follow-up \\`${r.existing.campaign_id}\\` already exists.`));\n          return done({ type: 4, data: r.card });\n        }\n        case 'approve_brief':\n        case 'reject_brief': {\n          const h = hyps.find((x) => x.hypothesis_id === approval.entity_id);\n          if (!h || h.status !== 'brief_ready') return done(eph('Brief is not awaiting approval.'));\n          if (p.action === 'reject_brief') {\n            put('approvals', decideApproval(approval, 'rejected', p.action, uid, now), approval);\n            put('solution_hypotheses', { ...h, status: 'brief_rejected', updated_at: now }, h);\n            return done(update(`:x: Brief rejected by ${who}.`));\n          }\n          if (h.brief_hash !== approval.content_hash) return done(eph('The brief changed after this card was created.'));\n          put('approvals', decideApproval(approval, 'approved', p.action, uid, now), approval);\n          put('solution_hypotheses', { ...h, status: 'brief_approved', updated_at: now }, h);\n          return done(update(`:white_check_mark: Brief approved by ${who} (hash \\`${h.brief_hash.slice(0, 12)}\\`). Next: \\`/outreach draft lead_id:${h.lead_id}\\`.`));\n        }\n        case 'approve_outreach':\n        case 'reject_outreach': {\n          const o = outreachRows.find((x) => x.outreach_id === approval.entity_id);\n          if (!o || o.delivery_state !== 'draft') return done(eph('Draft is not awaiting approval.'));\n          if (p.action === 'reject_outreach') {\n            put('approvals', decideApproval(approval, 'rejected', p.action, uid, now), approval);\n            put('outreach', { ...o, delivery_state: 'rejected', updated_at: now }, o);\n            return done(update(`:x: Outreach draft rejected by ${who}.`));\n          }\n          if (o.draft_hash !== approval.content_hash) return done(eph('The draft changed after this card was created.'));\n          put('approvals', decideApproval(approval, 'approved', p.action, uid, now), approval);\n          put('outreach', { ...o, approved_hash: o.draft_hash, delivery_state: 'approved_not_sent', updated_at: now }, o);\n          return done(update(`:white_check_mark: Draft approved by ${who} (hash \\`${o.draft_hash.slice(0, 12)}\\`). **Not sent**: delivery is disabled; a send needs its own, separate approval.`));\n        }\n        default:\n          return done(eph('Unsupported action.'));\n      }"
+      },
+      "id": "64ff8666-f736-91e9-e66b-4f9c6349e686",
+      "name": "Decide",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ !!($json.ops.length || $json.followups.length || $json.discord.length) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "07ffe313-9b9b-6195-077f-bb1f163655ac",
+      "name": "Has changes?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        3120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "71-apply-changes"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "44628db3-1695-91b2-f383-8fc612e95d9c",
+      "name": "Apply changes",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        3360,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ !!($('Decide').first().json.source === 'openclaw') }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d3489421-8cbc-2d83-ac61-0b34f94f41eb",
+      "name": "From OpenClaw?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        3600,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($('Decide').first().json.response) }}",
+        "options": {
+          "responseCode": "={{ $('Decide').first().json.http_status }}"
+        }
+      },
+      "id": "b1c44a76-faa0-75c8-3133-ecc767dc3967",
+      "name": "Respond (OpenClaw)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        3840,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n      return [{ json: { response: $('Decide').first().json.response } }];"
+      },
+      "id": "ea6e2b22-8a37-d6d8-eecb-3da08aedd776",
+      "name": "Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4080,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "From Discord (50)": {
+      "main": [
+        [
+          {
+            "node": "Discord input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Discord input": {
+      "main": [
+        [
+          {
+            "node": "Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenClaw command webhook": {
+      "main": [
+        [
+          {
+            "node": "Webhook input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook input": {
+      "main": [
+        [
+          {
+            "node": "Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Input": {
+      "main": [
+        [
+          {
+            "node": "Get settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get settings": {
+      "main": [
+        [
+          {
+            "node": "Get campaigns",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get campaigns": {
+      "main": [
+        [
+          {
+            "node": "Get leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get leads": {
+      "main": [
+        [
+          {
+            "node": "Get research approvals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get research approvals": {
+      "main": [
+        [
+          {
+            "node": "Get lead evidence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get lead evidence": {
+      "main": [
+        [
+          {
+            "node": "Get hypotheses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get hypotheses": {
+      "main": [
+        [
+          {
+            "node": "Get outreach",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get outreach": {
+      "main": [
+        [
+          {
+            "node": "Decide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide": {
+      "main": [
+        [
+          {
+            "node": "Has changes?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has changes?": {
+      "main": [
+        [
+          {
+            "node": "Apply changes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "From OpenClaw?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply changes": {
+      "main": [
+        [
+          {
+            "node": "From OpenClaw?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "From OpenClaw?": {
+      "main": [
+        [
+          {
+            "node": "Respond (OpenClaw)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "generatedBy": "scripts/build-workflows.mjs"
+  }
+}

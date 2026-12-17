@@ -1,0 +1,33 @@
+route_id,sender_domain,subject_regex,source_id,parser,priority
+linkedin-alert,linkedin.com,(?i)job(s)? (alert|for you)|new jobs|jobs? similar,linkedin,dedicated:linkedin-alert,10
+linkedin-other,linkedin.com,,linkedin,llm_fallback,50
+naukri-alert,naukri.com,(?i)job(s)? (alert|match)|recommended|jobs? for you,naukri,dedicated:naukri-alert,10
+naukri-other,naukri.com,,naukri,llm_fallback,50
+upwork,upwork.com,,upwork,llm_fallback,50
+freelancer,freelancer.com,,freelancer,llm_fallback,50
+indeed,indeed.com,,indeed,llm_fallback,50
+glassdoor,glassdoor.com,,glassdoor,llm_fallback,50
+foundit,foundit.in,,foundit,llm_fallback,50
+guru,guru.com,,guru,llm_fallback,50
+peopleperhour,peopleperhour.com,,peopleperhour,llm_fallback,50
+contra,contra.com,,contra,llm_fallback,50
+toptal,toptal.com,,toptal,llm_fallback,50
+truelancer,truelancer.com,,truelancer,llm_fallback,50
+flexingit,flexingit.com,,flexingit,llm_fallback,50
+topcoder,topcoder.com,,topcoder,llm_fallback,50
+99designs,99designs.com,,99designs,llm_fallback,50
+workana,workana.com,,workana,llm_fallback,50
+malt,malt.com,,malt,llm_fallback,50
+twine,twine.net,,twine,llm_fallback,50
+bark,bark.com,,bark,llm_fallback,50
+wellfound,wellfound.com,,wellfound,llm_fallback,50
+internshala,internshala.com,,internshala,llm_fallback,50
+cutshort,cutshort.io,,cutshort,llm_fallback,50
+instahyre,instahyre.com,,instahyre,llm_fallback,50
+hirist,hirist.tech,,hirist,llm_fallback,50
+iimjobs,iimjobs.com,,iimjobs,llm_fallback,50
+shine,shine.com,,shine,llm_fallback,50
+timesjobs,timesjobs.com,,timesjobs,llm_fallback,50
+flexjobs,flexjobs.com,,flexjobs,llm_fallback,50
+dice,dice.com,,dice,llm_fallback,50
+ziprecruiter,ziprecruiter.com,,ziprecruiter,llm_fallback,50

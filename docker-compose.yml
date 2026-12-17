@@ -1,0 +1,202 @@
+# Job integration stack: n8n (queue mode) + Postgres + Redis + OpenClaw + Ollama behind Caddy.
+# `docker compose up -d` starts everything, pulls the local model and bootstraps n8n
+# (owner, OpenClaw credential, Data Tables, workflows).
+# See docs/architecture/09-deployment-ops.md
+name: appwithai-jobs
+
+x-n8n-env: &n8n-env
+  DB_TYPE: postgresdb
+  DB_POSTGRESDB_HOST: postgres
+  DB_POSTGRESDB_PORT: 5432
+  DB_POSTGRESDB_DATABASE: ${POSTGRES_DB}
+  DB_POSTGRESDB_USER: ${POSTGRES_USER}
+  DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD}
+  EXECUTIONS_MODE: queue
+  QUEUE_BULL_REDIS_HOST: redis
+  QUEUE_BULL_REDIS_PORT: 6379
+  QUEUE_HEALTH_CHECK_ACTIVE: "true"
+  N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
+  N8N_HOST: ${N8N_HOST}
+  N8N_PROTOCOL: https
+  N8N_PROXY_HOPS: 1
+  WEBHOOK_URL: https://${N8N_HOST}/
+  GENERIC_TIMEZONE: ${GENERIC_TIMEZONE}
+  TZ: ${GENERIC_TIMEZONE}
+  N8N_DATA_TABLES_MAX_SIZE_BYTES: ${N8N_DATA_TABLES_MAX_SIZE_BYTES}
+  NODE_FUNCTION_ALLOW_BUILTIN: crypto
+  N8N_BLOCK_ENV_ACCESS_IN_NODE: "true"
+  # n8n 2.x restricts file nodes to ~/.n8n-files by default; artifacts live on their own volume.
+  N8N_RESTRICT_FILE_ACCESS_TO: /data/artifacts
+  # Queue mode cannot use filesystem binary data shared across main/workers.
+  N8N_DEFAULT_BINARY_DATA_MODE: database
+  OFFLOAD_MANUAL_EXECUTIONS_TO_WORKERS: "true"
+  EXECUTIONS_DATA_PRUNE: "true"
+  EXECUTIONS_DATA_MAX_AGE: 168
+  N8N_DIAGNOSTICS_ENABLED: "false"
+  N8N_PERSONALIZATION_ENABLED: "false"
+  N8N_PUBLIC_API_DISABLED: "false"
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      N8N_HOST: ${N8N_HOST}
+      ACME_EMAIL: ${ACME_EMAIL}
+      N8N_ALLOWED_EDITOR_IPS: ${N8N_ALLOWED_EDITOR_IPS}
+      N8N_EDITOR_BASIC_AUTH_USER: ${N8N_EDITOR_BASIC_AUTH_USER}
+      N8N_EDITOR_BASIC_AUTH_HASH: ${N8N_EDITOR_BASIC_AUTH_HASH}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - n8n
+
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  n8n:
+    image: n8nio/n8n:${N8N_VERSION}
+    restart: unless-stopped
+    environment:
+      <<: *n8n-env
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - artifacts:/data/artifacts
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:5678/healthz || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+
+  n8n-worker:
+    image: n8nio/n8n:${N8N_VERSION}
+    restart: unless-stopped
+    command: worker --concurrency=${N8N_WORKER_CONCURRENCY}
+    environment:
+      <<: *n8n-env
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - artifacts:/data/artifacts
+    depends_on:
+      n8n:
+        condition: service_healthy
+    deploy:
+      replicas: ${N8N_WORKER_REPLICAS:-1}
+
+  # One-shot: creates the n8n owner (first start), the "OpenClaw API" credential,
+  # the Data Tables + seeds, and imports/links all workflows. Re-runs are idempotent.
+  n8n-bootstrap:
+    image: node:24-alpine
+    restart: "no"
+    working_dir: /work
+    command: ["sh", "-c", "cp -r /src/. /work/ && node scripts/n8n-bootstrap.mjs"]
+    environment:
+      N8N_INTERNAL_URL: http://n8n:5678
+      N8N_OWNER_EMAIL: ${N8N_OWNER_EMAIL}
+      N8N_OWNER_PASSWORD: ${N8N_OWNER_PASSWORD}
+      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN}
+      N8N_IDS_FILE: /work/config/n8n-ids.local.json
+    volumes:
+      - ./package.json:/src/package.json:ro
+      - ./scripts:/src/scripts:ro
+      - ./config:/src/config:ro
+      - ./openclaw/prompts:/src/openclaw/prompts:ro
+      - ./openclaw/schemas:/src/openclaw/schemas:ro
+      - ./n8n/code:/src/n8n/code:ro
+    tmpfs:
+      - /work
+    depends_on:
+      n8n:
+        condition: service_healthy
+
+  # Local open-weight LLM runtime (no data leaves the host).
+  ollama:
+    image: ollama/ollama:${OLLAMA_VERSION}
+    restart: unless-stopped
+    environment:
+      OLLAMA_KEEP_ALIVE: 30m
+      OLLAMA_NUM_PARALLEL: 1
+      OLLAMA_MAX_LOADED_MODELS: 1
+    volumes:
+      - ollama_models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+
+  # One-shot: downloads OLLAMA_MODEL into the ollama_models volume (skipped when present).
+  ollama-pull:
+    image: ollama/ollama:${OLLAMA_VERSION}
+    restart: "no"
+    entrypoint: ["ollama", "pull", "${OLLAMA_MODEL}"]
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    depends_on:
+      ollama:
+        condition: service_healthy
+
+  # Real OpenClaw gateway (open source). Internal only: no ports published, not routed by Caddy.
+  # n8n calls POST http://openclaw:18789/v1/chat/completions with model "openclaw/jobs".
+  openclaw:
+    image: ${OPENCLAW_IMAGE}
+    restart: unless-stopped
+    environment:
+      OPENCLAW_CONFIG_PATH: /run/config/openclaw.json5
+      OPENCLAW_CONFIG_READONLY: "1"
+      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN}
+      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL}
+      TZ: ${GENERIC_TIMEZONE}
+    volumes:
+      - ./openclaw/openclaw.json5:/run/config/openclaw.json5:ro
+      - openclaw_state:/home/node/.openclaw
+    expose:
+      - "18789"
+    depends_on:
+      ollama-pull:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:
+  ollama_models:
+  openclaw_state:
+  redis_data:
+  n8n_data:
+  artifacts:
+  caddy_data:
+  caddy_config:

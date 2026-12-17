@@ -1,0 +1,1468 @@
+{
+  "name": "30 Normalize & dedupe",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "b611e4d2-6a33-0f90-2836-9695fd0d7d95",
+      "name": "When called",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "settings"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "id": "12ba5f8c-b4fd-c0c8-1aea-771373140764",
+      "name": "Get settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "filters"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "enabled",
+              "condition": "isTrue"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "63e036d9-1a67-92c5-bed7-072d5918aad5",
+      "name": "Get filters",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared hash canonicalize-url text posting normalize-himalayas normalize-greenhouse normalize-lever normalize-feeds\n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- BEGIN SHARED hash ----\nconst __crypto = require('crypto');\n\nfunction sha256(s) {\n  return __crypto.createHash('sha256').update(String(s), 'utf8').digest('hex');\n}\n\nconst NOISE_WORDS = new Set(['remote', 'urgent', 'urgently', 'hiring', 'immediate', 'joiner', 'wfh', 'fully', 'job', 'opening']);\n\nfunction norm(s) {\n  return String(s || '')\n    .normalize('NFKD')\n    .replace(/[\\u0300-\\u036f]/g, '')\n    .toLowerCase()\n    .replace(/[^a-z0-9]+/g, ' ')\n    .split(' ')\n    .filter((w) => w && !NOISE_WORDS.has(w))\n    .join(' ')\n    .trim();\n}\n\nfunction postingKey(sourceId, externalId) {\n  if (!sourceId || !externalId) throw new Error('postingKey requires sourceId and externalId');\n  return sha256(`${sourceId}|${externalId}`);\n}\n\nfunction contentHash(title, company, location) {\n  return sha256(`${norm(title)}|${norm(company)}|${norm(location)}`);\n}\n// ---- END SHARED hash ----\n\n// ---- BEGIN SHARED canonicalize-url ----\nconst TRACKING_PARAMS = [\n  /^utm_/i, /^ref$/i, /^refid$/i, /^trk/i, /^trackingid$/i, /^gclid$/i, /^fbclid$/i,\n  /^mc_[ce]id$/i, /^source$/i, /^src$/i, /^lipi$/i, /^midtoken$/i, /^midsig$/i, /^eid$/i,\n];\n\nfunction canonicalizeUrl(input) {\n  if (!input) return '';\n  let u;\n  try {\n    u = new URL(String(input).trim());\n  } catch (e) {\n    return String(input).trim();\n  }\n  if (u.protocol === 'http:') u.protocol = 'https:';\n  u.hostname = u.hostname.toLowerCase();\n  u.hash = '';\n  const keep = [];\n  for (const [k, v] of u.searchParams) {\n    if (!TRACKING_PARAMS.some((re) => re.test(k))) keep.push([k, v]);\n  }\n  keep.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));\n  u.search = '';\n  for (const [k, v] of keep) u.searchParams.append(k, v);\n  if (u.pathname.length > 1 && u.pathname.endsWith('/')) u.pathname = u.pathname.replace(/\\/+$/, '');\n  return u.toString();\n}\n// ---- END SHARED canonicalize-url ----\n\n// ---- BEGIN SHARED text ----\nconst HTML_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '\"', apos: \"'\", nbsp: ' ', '#39': \"'\" };\n\nfunction decodeEntities(s) {\n  return String(s || '').replace(/&(#x[0-9a-f]+|#\\d+|[a-z0-9]+);/gi, (m, e) => {\n    const k = e.toLowerCase();\n    if (k.startsWith('#x')) return String.fromCodePoint(parseInt(k.slice(2), 16));\n    if (k.startsWith('#')) return String.fromCodePoint(parseInt(k.slice(1), 10));\n    return Object.prototype.hasOwnProperty.call(HTML_ENTITIES, k) ? HTML_ENTITIES[k] : m;\n  });\n}\n\nfunction htmlToText(html) {\n  if (!html) return '';\n  let s = String(html);\n  // Greenhouse returns entity-encoded HTML; decode once first if it looks encoded.\n  if (/&lt;\\w/.test(s)) s = decodeEntities(s);\n  s = s\n    .replace(/<(script|style)[\\s\\S]*?<\\/\\1>/gi, ' ')\n    .replace(/<br\\s*\\/?>/gi, '\\n')\n    .replace(/<\\/(p|div|li|h[1-6]|tr|ul|ol)>/gi, '\\n')\n    .replace(/<li[^>]*>/gi, '- ')\n    .replace(/<[^>]+>/g, ' ');\n  s = decodeEntities(s);\n  return s\n    .split('\\n')\n    .map((l) => l.replace(/[ \\t\\f\\v\\u00a0]+/g, ' ').trim())\n    .filter((l, i, arr) => l || (i > 0 && arr[i - 1]))\n    .join('\\n')\n    .trim();\n}\n\nfunction excerpt(text, max) {\n  const limit = max || 4000;\n  const t = String(text || '');\n  if (t.length <= limit) return t;\n  const cut = t.slice(0, limit);\n  const sp = cut.lastIndexOf(' ');\n  return (sp > limit * 0.8 ? cut.slice(0, sp) : cut) + '…';\n}\n\nconst CURRENCY_SYMBOLS = { '$': 'USD', 'US$': 'USD', '€': 'EUR', '£': 'GBP', '₹': 'INR', 'A$': 'AUD', 'C$': 'CAD' };\n\nfunction toNumber(raw, suffix) {\n  let n = parseFloat(String(raw).replace(/,/g, ''));\n  if (Number.isNaN(n)) return null;\n  const s = (suffix || '').toLowerCase();\n  if (s === 'k') n *= 1000;\n  if (s === 'm') n *= 1000000;\n  if (s === 'l' || s === 'lakh' || s === 'lakhs' || s === 'lpa') n *= 100000;\n  return n;\n}\n\n/**\n * Parse free-text budget/salary like \"$40-60/hr\", \"$3,000 - $5,000\", \"₹12-18 LPA\",\n * \"€500 fixed\", \"USD 90k–120k per year\". Returns nulls when nothing is recognized.\n */\nfunction parseBudget(input) {\n  const out = { budget_min: null, budget_max: null, currency: '', rate_type: 'unknown' };\n  if (!input) return out;\n  const s = String(input).replace(/\\u2013|\\u2014/g, '-');\n\n  const sym = s.match(/(US\\$|A\\$|C\\$|\\$|€|£|₹)/);\n  const code = s.match(/\\b(USD|EUR|GBP|INR|AUD|CAD)\\b/i);\n  if (code) out.currency = code[1].toUpperCase();\n  else if (sym) out.currency = CURRENCY_SYMBOLS[sym[1]];\n  if (/\\b(lpa|lakhs?)\\b/i.test(s) && !out.currency) out.currency = 'INR';\n\n  const num = '(\\\\d[\\\\d,]*(?:\\\\.\\\\d+)?)\\\\s*(k|m|lpa|lakhs?|l)?\\\\b';\n  const range = new RegExp(`${num}\\\\s*(?:-|to)\\\\s*(?:US\\\\$|A\\\\$|C\\\\$|\\\\$|€|£|₹)?\\\\s*${num}`, 'i');\n  const single = new RegExp(num, 'i');\n  const r = s.match(range);\n  if (r) {\n    const suffix2 = r[4] || r[2];\n    out.budget_min = toNumber(r[1], r[2] || suffix2);\n    out.budget_max = toNumber(r[3], suffix2);\n  } else {\n    const m = s.match(single);\n    if (m) {\n      out.budget_min = toNumber(m[1], m[2]);\n      out.budget_max = out.budget_min;\n    }\n  }\n\n  if (/(\\/\\s*h(ou)?r|per hour|hourly|\\/hr)/i.test(s)) out.rate_type = 'hourly';\n  else if (/(\\/\\s*mo(nth)?|per month|monthly)/i.test(s)) out.rate_type = 'monthly';\n  else if (/(lpa|per annum|per year|\\/\\s*y(ea)?r|annual|annually)/i.test(s)) out.rate_type = 'annual';\n  else if (/(fixed|budget|project)/i.test(s)) out.rate_type = 'fixed';\n  return out;\n}\n\nfunction detectRemoteType(...parts) {\n  const s = parts.filter(Boolean).join(' ').toLowerCase();\n  if (/\\bhybrid\\b/.test(s)) return 'hybrid';\n  if (/\\b(remote|work from home|wfh|anywhere|distributed)\\b/.test(s)) return 'remote';\n  if (/\\b(on-?site|in[- ]office)\\b/.test(s)) return 'onsite';\n  return 'unknown';\n}\n\nfunction normalizeEmploymentType(v) {\n  const s = String(v || '').toLowerCase().replace(/[_-]/g, ' ');\n  if (/intern/.test(s)) return 'internship';\n  if (/part/.test(s)) return 'part_time';\n  if (/(contract|contractor|temporary|freelance)/.test(s)) return 'contract';\n  if (/full/.test(s)) return 'full_time';\n  return 'unknown';\n}\n\nfunction toIsoDate(v) {\n  if (v === null || v === undefined || v === '') return '';\n  let d;\n  if (typeof v === 'number') d = new Date(v < 1e12 ? v * 1000 : v);\n  else d = new Date(v);\n  return Number.isNaN(d.getTime()) ? '' : d.toISOString();\n}\n\nfunction csv(list) {\n  return (Array.isArray(list) ? list : String(list || '').split(','))\n    .map((x) => String(x).trim().toLowerCase())\n    .filter(Boolean)\n    .filter((x, i, a) => a.indexOf(x) === i)\n    .join(',');\n}\n// ---- END SHARED text ----\n\n// ---- BEGIN SHARED posting ----\nconst POSTING_DEFAULTS = {\n  board_id: '', company: '', location: '', remote_type: 'unknown', timezone_hint: '',\n  employment_type: 'unknown', budget_min: null, budget_max: null, currency: '', rate_type: 'unknown',\n  skills: '', attribution: '', posted_at: '', expires_at: '', duplicate_of: '',\n};\n\n/**\n * @param {object} f fields from a source normalizer. Must include source_id, title, url,\n *                   description (full plain text) and external_id (or url as fallback).\n * @param {string} nowIso\n */\nfunction buildPosting(f, nowIso) {\n  if (!f.source_id) throw new Error('buildPosting: source_id required');\n  if (!f.title) throw new Error('buildPosting: title required');\n  const url = canonicalizeUrl(f.url);\n  const externalId = String(f.external_id || '') || sha256(url);\n  const key = postingKey(f.source_id, externalId);\n  const description = String(f.description || '');\n  const now = nowIso || new Date().toISOString();\n  const p = Object.assign({}, POSTING_DEFAULTS, f, {\n    posting_key: key,\n    external_id: externalId,\n    url,\n    content_hash: contentHash(f.title, f.company, f.location),\n    description_excerpt: excerpt(description, 4000),\n    description_path: `/data/artifacts/postings/${key}.txt`,\n    status: 'new',\n    first_seen_at: now,\n    updated_at: now,\n  });\n  delete p.description;\n  // Full text travels alongside (not stored in the row) so a later node can write the file.\n  return { posting: p, description_full: description };\n}\n// ---- END SHARED posting ----\n\n// ---- BEGIN SHARED normalize-himalayas ----\nfunction normalizeHimalayas(job) {\n  const locations = Array.isArray(job.locationRestrictions) ? job.locationRestrictions : [];\n  const tz = Array.isArray(job.timezoneRestrictions) ? job.timezoneRestrictions : [];\n  const url = job.applicationLink || job.guid || '';\n  return {\n    source_id: 'himalayas',\n    external_id: String(job.guid || job.id || url),\n    url: job.guid || url,\n    title: job.title,\n    company: job.companyName || '',\n    location: locations.length ? locations.join(', ') : 'Worldwide',\n    remote_type: 'remote',\n    timezone_hint: tz.map((z) => (typeof z === 'number' ? `UTC${z >= 0 ? '+' : ''}${z}` : String(z))).join(','),\n    employment_type: normalizeEmploymentType(job.employmentType),\n    budget_min: job.minSalary || null,\n    budget_max: job.maxSalary || null,\n    currency: job.currency || (job.minSalary ? 'USD' : ''),\n    rate_type: job.minSalary ? 'annual' : 'unknown',\n    skills: csv([].concat(job.categories || [], job.parentCategories || [])),\n    description: htmlToText(job.description || job.excerpt || ''),\n    posted_at: toIsoDate(job.pubDate),\n    expires_at: toIsoDate(job.expiryDate),\n  };\n}\n// ---- END SHARED normalize-himalayas ----\n\n// ---- BEGIN SHARED normalize-greenhouse ----\nfunction normalizeGreenhouse(job, board) {\n  const b = board || {};\n  const location = (job.location && job.location.name) || '';\n  const text = htmlToText(job.content || '');\n  return {\n    source_id: 'greenhouse',\n    board_id: b.board_id || (b.identifier ? `greenhouse:${b.identifier}` : ''),\n    external_id: String(job.id),\n    url: job.absolute_url,\n    title: job.title,\n    company: b.company_name || '',\n    location,\n    remote_type: detectRemoteType(location, job.title),\n    employment_type: 'unknown',\n    skills: '',\n    description: text,\n    posted_at: toIsoDate(job.first_published || job.updated_at),\n  };\n}\n// ---- END SHARED normalize-greenhouse ----\n\n// ---- BEGIN SHARED normalize-lever ----\nfunction normalizeLever(job, board) {\n  const b = board || {};\n  const cat = job.categories || {};\n  const lists = Array.isArray(job.lists)\n    ? job.lists.map((l) => `${l.text}\\n${htmlToText(l.content)}`).join('\\n\\n')\n    : '';\n  const description = [job.descriptionPlain || htmlToText(job.description), lists, job.additionalPlain || '']\n    .filter(Boolean)\n    .join('\\n\\n');\n  const sr = job.salaryRange || {};\n  const interval = String(sr.interval || '').toLowerCase();\n  return {\n    source_id: 'lever',\n    board_id: b.board_id || (b.identifier ? `lever:${b.identifier}` : ''),\n    external_id: String(job.id),\n    url: job.hostedUrl || job.applyUrl,\n    title: job.text,\n    company: b.company_name || '',\n    location: cat.location || (Array.isArray(cat.allLocations) ? cat.allLocations.join(', ') : ''),\n    remote_type: job.workplaceType && job.workplaceType !== 'unspecified'\n      ? (job.workplaceType === 'onsite' ? 'onsite' : job.workplaceType)\n      : detectRemoteType(cat.location, job.text),\n    employment_type: normalizeEmploymentType(cat.commitment),\n    budget_min: sr.min || null,\n    budget_max: sr.max || null,\n    currency: sr.currency || '',\n    rate_type: /hour/.test(interval) ? 'hourly' : /month/.test(interval) ? 'monthly' : sr.min ? 'annual' : 'unknown',\n    skills: '',\n    description,\n    posted_at: toIsoDate(job.createdAt),\n  };\n}\n// ---- END SHARED normalize-lever ----\n\n// ---- BEGIN SHARED normalize-feeds ----\nfunction normalizeRemoteOk(job) {\n  return {\n    source_id: 'remoteok',\n    external_id: String(job.id),\n    url: job.url || `https://remoteok.com/remote-jobs/${job.id}`,\n    title: job.position,\n    company: job.company || '',\n    location: job.location || 'Worldwide',\n    remote_type: 'remote',\n    employment_type: 'unknown',\n    budget_min: job.salary_min || null,\n    budget_max: job.salary_max || null,\n    currency: job.salary_min ? 'USD' : '',\n    rate_type: job.salary_min ? 'annual' : 'unknown',\n    skills: csv(job.tags || []),\n    description: htmlToText(job.description),\n    attribution: 'Job via Remote OK (https://remoteok.com)',\n    posted_at: toIsoDate(job.epoch || job.date),\n  };\n}\n\nfunction normalizeRemotive(job) {\n  const b = parseBudget(job.salary);\n  return Object.assign(\n    {\n      source_id: 'remotive',\n      external_id: String(job.id),\n      url: job.url,\n      title: job.title,\n      company: job.company_name || '',\n      location: job.candidate_required_location || 'Worldwide',\n      remote_type: 'remote',\n      employment_type: normalizeEmploymentType(job.job_type),\n      skills: csv([].concat(job.tags || [], job.category || [])),\n      description: htmlToText(job.description),\n      attribution: 'Job via Remotive (https://remotive.com)',\n      posted_at: toIsoDate(job.publication_date),\n    },\n    b,\n  );\n}\n\nfunction normalizeJobicy(job) {\n  const types = [].concat(job.jobType || []);\n  return {\n    source_id: 'jobicy',\n    external_id: String(job.id),\n    url: job.url,\n    title: job.jobTitle,\n    company: job.companyName || '',\n    location: job.jobGeo || 'Anywhere',\n    remote_type: 'remote',\n    employment_type: normalizeEmploymentType(types[0]),\n    budget_min: job.annualSalaryMin ? Number(job.annualSalaryMin) : null,\n    budget_max: job.annualSalaryMax ? Number(job.annualSalaryMax) : null,\n    currency: job.salaryCurrency || '',\n    rate_type: job.annualSalaryMin ? 'annual' : 'unknown',\n    skills: csv([].concat(job.jobIndustry || [])),\n    description: htmlToText(job.jobDescription || job.jobExcerpt),\n    posted_at: toIsoDate(job.pubDate),\n  };\n}\n\n/** n8n RSS Read item from We Work Remotely. Title format: \"Company: Job title\". */\nfunction normalizeWwr(item) {\n  const title = String(item.title || '');\n  const idx = title.indexOf(':');\n  const company = idx > 0 ? title.slice(0, idx).trim() : '';\n  const jobTitle = idx > 0 ? title.slice(idx + 1).trim() : title;\n  return {\n    source_id: 'weworkremotely',\n    external_id: String(item.guid || item.link),\n    url: item.link,\n    title: jobTitle,\n    company,\n    location: item.region || 'Anywhere',\n    remote_type: 'remote',\n    employment_type: normalizeEmploymentType(item.type),\n    skills: csv(item.categories || []),\n    description: htmlToText(item.content || item.contentSnippet || ''),\n    posted_at: toIsoDate(item.pubDate || item.isoDate),\n  };\n}\n// ---- END SHARED normalize-feeds ----\n\n// ---- node logic ----\n    const now = new Date().toISOString();\n    const raws = $('When called').all().flatMap((i) => (Array.isArray(i.json.raw_postings) ? i.json.raw_postings : i.json.kind === 'raw_posting' ? [i.json] : []));\n    const N = {\n      himalayas: (p) => normalizeHimalayas(p),\n      greenhouse: (p) => normalizeGreenhouse(p.job, p.board),\n      lever: (p) => normalizeLever(p.job, p.board),\n      remoteok: normalizeRemoteOk,\n      remotive: normalizeRemotive,\n      jobicy: normalizeJobicy,\n      weworkremotely: normalizeWwr,\n    };\n    // Alert / intake sources already carry canonical-ish fields; parse budget text if present.\n    const passthrough = (p) => Object.assign({}, p, p.budget_text ? parseBudget(p.budget_text) : {}, { description: p.description || '' });\n    const seen = new Set();\n    const out = [];\n    let errors = 0;\n    for (const r of raws) {\n      try {\n        const payload = JSON.parse(r.raw_payload);\n        const f = (N[r.source_id] || passthrough)(payload);\n        f.source_id = f.source_id || r.source_id;\n        delete f.budget_text;\n        const { posting, description_full } = buildPosting(f, now);\n        if (seen.has(posting.posting_key)) continue;\n        seen.add(posting.posting_key);\n        out.push({ json: { row: posting, description_full } });\n      } catch (e) {\n        errors++;\n      }\n    }\n    if (!out.length) return [{ json: { empty: true, normalize_errors: errors } }];\n    out.forEach((o) => { o.json.normalize_errors = errors; });\n    return out;"
+      },
+      "id": "4742db80-9db5-8c74-6851-81d2a254bb8c",
+      "name": "Normalize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.empty }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "bef543ca-59ce-eed6-6bb2-9d5f6e381490",
+      "name": "Anything to do?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "963992e6-47e6-dd00-d9ca-fd7661563ab5",
+      "name": "Loop over postings",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "postings"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "posting_key",
+              "condition": "eq",
+              "keyValue": "={{ $json.row.posting_key }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "bc0625be-e02d-7aea-e75b-7db6742f717a",
+      "name": "Get by key",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        200
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "postings"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "content_hash",
+              "condition": "eq",
+              "keyValue": "={{ $('Loop over postings').first().json.row.content_hash }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "a27d92f6-23ef-23d1-ad2b-a40b11263a03",
+      "name": "Get by content hash",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        200
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared prefilter\n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- BEGIN SHARED prefilter ----\n/**\n * @param {object} p   canonical posting row (+ optional description_full)\n * @param {Array<{kind:string,value:string,enabled:boolean}>} rules rows from the `filters` Data Table\n * @param {string} nowIso\n * @returns {{pass:boolean, reason:string}}\n */\nfunction prefilter(p, rules, nowIso) {\n  const active = (rules || []).filter((r) => r.enabled !== false && r.enabled !== 'false');\n  const byKind = (k) => active.filter((r) => r.kind === k).map((r) => String(r.value));\n  const hay = ` ${String(p.title || '')} ${String(p.description_full || p.description_excerpt || '')} ${String(p.skills || '')} `.toLowerCase();\n  const has = (kw) => {\n    const k = kw.toLowerCase().trim();\n    if (!k) return false;\n    const esc = k.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');\n    return new RegExp(`(^|[^a-z0-9])${esc}([^a-z0-9]|$)`).test(hay);\n  };\n\n  const now = nowIso ? new Date(nowIso) : new Date();\n  if (p.expires_at && new Date(p.expires_at) < now) return { pass: false, reason: 'expired' };\n\n  for (const kw of byKind('exclude_keyword')) {\n    if (has(kw)) return { pass: false, reason: `exclude_keyword:${kw}` };\n  }\n\n  const designOnly = active.some((r) => r.kind === 'design_only_exclusion');\n  if (designOnly) {\n    const design = /(logo|brand(ing)? identity|illustration|graphic design|banner design|flyer|packaging design)/i;\n    const app = /(app|application|portal|dashboard|crm|erp|workflow|database|system|platform|automation|integration)/i;\n    if (design.test(p.title || '') && !app.test(hay)) return { pass: false, reason: 'design_only' };\n  }\n\n  const includes = byKind('include_keyword');\n  if (includes.length && !includes.some(has)) return { pass: false, reason: 'no_include_keyword' };\n\n  const max = p.budget_max || p.budget_min;\n  if (max) {\n    const minFor = (kind) => {\n      const cur = String(p.currency || '').toUpperCase();\n      for (const v of byKind(kind)) {\n        const [amount, c] = v.split(/\\s+/);\n        if (!c || c.toUpperCase() === cur) return Number(amount);\n      }\n      return null;\n    };\n    if (p.rate_type === 'hourly') {\n      const m = minFor('min_hourly');\n      if (m !== null && max < m) return { pass: false, reason: `below_min_hourly:${m}` };\n    } else if (p.rate_type === 'fixed') {\n      const m = minFor('min_budget');\n      if (m !== null && max < m) return { pass: false, reason: `below_min_budget:${m}` };\n    }\n  }\n\n  const remote = byKind('allowed_remote');\n  if (remote.length && p.remote_type && p.remote_type !== 'unknown' && !remote.includes(p.remote_type)) {\n    return { pass: false, reason: `remote_type:${p.remote_type}` };\n  }\n\n  const emp = byKind('allowed_employment');\n  if (emp.length && p.employment_type && p.employment_type !== 'unknown' && !emp.includes(p.employment_type)) {\n    return { pass: false, reason: `employment_type:${p.employment_type}` };\n  }\n\n  return { pass: true, reason: '' };\n}\n\nfunction scoreThreshold(rules) {\n  const r = (rules || []).find((x) => x.kind === 'score_threshold' && x.enabled !== false && x.enabled !== 'false');\n  return r ? Number(r.value) : 65;\n}\n// ---- END SHARED prefilter ----\n\n// ---- node logic ----\n    const cur = $('Loop over postings').first().json;\n    const now = new Date().toISOString();\n    const existing = $('Get by key').all().map((i) => i.json).filter((r) => r.posting_key);\n    if (existing.length) {\n      const ex = existing[0];\n      return [{ json: { decision: 'update', row: { posting_key: ex.posting_key, expires_at: cur.row.expires_at || ex.expires_at || null, updated_at: now } } }];\n    }\n    const RANK = { greenhouse: 0, lever: 0, ashby: 0, workable: 0, company_rss: 0, company_webhook: 0, upwork: 1, freelancer: 1, fiverr: 1, himalayas: 2, jobicy: 2, remoteok: 2, remotive: 2, weworkremotely: 2 };\n    const rank = (s) => (s in RANK ? RANK[s] : 3);\n    const twins = $('Get by content hash').all().map((i) => i.json).filter((r) => r.posting_key && r.status !== 'duplicate');\n    if (twins.length) {\n      const canon = twins[0];\n      if (rank(cur.row.source_id) < rank(canon.source_id) && ['new', 'filtered', 'evaluating', 'scored'].includes(canon.status)) {\n        // New posting is the more original source (e.g. company ATS): it becomes canonical.\n        return [{ json: { decision: 'supersede', supersedes: canon.posting_key, row: { ...cur.row, status: 'evaluating' }, description_full: cur.description_full } }];\n      }\n      return [{ json: { decision: 'duplicate', row: { ...cur.row, status: 'duplicate', status_reason: 'content_hash', duplicate_of: canon.posting_key } } }];\n    }\n    const rules = $('Get filters').all().map((i) => i.json).filter((r) => r.kind);\n    const pf = prefilter({ ...cur.row, description_full: cur.description_full }, rules, now);\n    if (!pf.pass) return [{ json: { decision: 'filtered', row: { ...cur.row, status: 'filtered', status_reason: pf.reason }, description_full: cur.description_full } }];\n    return [{ json: { decision: 'evaluate', row: { ...cur.row, status: 'evaluating', status_reason: '' }, description_full: cur.description_full } }];"
+      },
+      "id": "bb5c2958-db86-5aca-b591-d337564c0090",
+      "name": "Decide",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "or",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.decision }}",
+                    "rightValue": "update",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "update"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "or",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.decision }}",
+                    "rightValue": "duplicate",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  },
+                  {
+                    "leftValue": "={{ $json.decision }}",
+                    "rightValue": "filtered",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "duplicate_filtered"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "or",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.decision }}",
+                    "rightValue": "evaluate",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  },
+                  {
+                    "leftValue": "={{ $json.decision }}",
+                    "rightValue": "supersede",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "evaluate_supersede"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5b3183ef-a374-6e87-3264-0f55fc051afa",
+      "name": "By decision",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        2160,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "postings"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "posting_key",
+              "condition": "eq",
+              "keyValue": "={{ $json.row.posting_key }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "expires_at": "={{ $json.row.expires_at }}",
+            "updated_at": "={{ $json.row.updated_at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "expires_at",
+              "displayName": "expires_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": true,
+          "convertFieldsToString": false
+        }
+      },
+      "id": "1bee5a2e-675b-e41f-bbf3-224517ea3bb6",
+      "name": "Touch existing",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2400,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "postings"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "posting_key",
+              "condition": "eq",
+              "keyValue": "={{ $json.row.posting_key }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "posting_key": "={{ $json.row.posting_key }}",
+            "content_hash": "={{ $json.row.content_hash }}",
+            "source_id": "={{ $json.row.source_id }}",
+            "board_id": "={{ $json.row.board_id }}",
+            "external_id": "={{ $json.row.external_id }}",
+            "url": "={{ $json.row.url }}",
+            "title": "={{ $json.row.title }}",
+            "company": "={{ $json.row.company }}",
+            "location": "={{ $json.row.location }}",
+            "remote_type": "={{ $json.row.remote_type }}",
+            "timezone_hint": "={{ $json.row.timezone_hint }}",
+            "employment_type": "={{ $json.row.employment_type }}",
+            "budget_min": "={{ $json.row.budget_min }}",
+            "budget_max": "={{ $json.row.budget_max }}",
+            "currency": "={{ $json.row.currency }}",
+            "rate_type": "={{ $json.row.rate_type }}",
+            "skills": "={{ $json.row.skills }}",
+            "description_excerpt": "={{ $json.row.description_excerpt }}",
+            "description_path": "={{ $json.row.description_path }}",
+            "attribution": "={{ $json.row.attribution }}",
+            "posted_at": "={{ $json.row.posted_at }}",
+            "expires_at": "={{ $json.row.expires_at }}",
+            "status": "={{ $json.row.status }}",
+            "status_reason": "={{ $json.row.status_reason }}",
+            "duplicate_of": "={{ $json.row.duplicate_of }}",
+            "first_seen_at": "={{ $json.row.first_seen_at }}",
+            "updated_at": "={{ $json.row.updated_at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "posting_key",
+              "displayName": "posting_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "content_hash",
+              "displayName": "content_hash",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source_id",
+              "displayName": "source_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "board_id",
+              "displayName": "board_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "external_id",
+              "displayName": "external_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "url",
+              "displayName": "url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "company",
+              "displayName": "company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "location",
+              "displayName": "location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "remote_type",
+              "displayName": "remote_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "timezone_hint",
+              "displayName": "timezone_hint",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "employment_type",
+              "displayName": "employment_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "budget_min",
+              "displayName": "budget_min",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "budget_max",
+              "displayName": "budget_max",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rate_type",
+              "displayName": "rate_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "skills",
+              "displayName": "skills",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "description_excerpt",
+              "displayName": "description_excerpt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "description_path",
+              "displayName": "description_path",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "attribution",
+              "displayName": "attribution",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "posted_at",
+              "displayName": "posted_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expires_at",
+              "displayName": "expires_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status_reason",
+              "displayName": "status_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "duplicate_of",
+              "displayName": "duplicate_of",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "first_seen_at",
+              "displayName": "first_seen_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": true,
+          "convertFieldsToString": false
+        }
+      },
+      "id": "b093b4a0-359f-ae6a-f992-6b30a25e44b2",
+      "name": "Save skipped posting",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2640,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "postings"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "posting_key",
+              "condition": "eq",
+              "keyValue": "={{ $json.row.posting_key }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "posting_key": "={{ $json.row.posting_key }}",
+            "content_hash": "={{ $json.row.content_hash }}",
+            "source_id": "={{ $json.row.source_id }}",
+            "board_id": "={{ $json.row.board_id }}",
+            "external_id": "={{ $json.row.external_id }}",
+            "url": "={{ $json.row.url }}",
+            "title": "={{ $json.row.title }}",
+            "company": "={{ $json.row.company }}",
+            "location": "={{ $json.row.location }}",
+            "remote_type": "={{ $json.row.remote_type }}",
+            "timezone_hint": "={{ $json.row.timezone_hint }}",
+            "employment_type": "={{ $json.row.employment_type }}",
+            "budget_min": "={{ $json.row.budget_min }}",
+            "budget_max": "={{ $json.row.budget_max }}",
+            "currency": "={{ $json.row.currency }}",
+            "rate_type": "={{ $json.row.rate_type }}",
+            "skills": "={{ $json.row.skills }}",
+            "description_excerpt": "={{ $json.row.description_excerpt }}",
+            "description_path": "={{ $json.row.description_path }}",
+            "attribution": "={{ $json.row.attribution }}",
+            "posted_at": "={{ $json.row.posted_at }}",
+            "expires_at": "={{ $json.row.expires_at }}",
+            "status": "={{ $json.row.status }}",
+            "status_reason": "={{ $json.row.status_reason }}",
+            "duplicate_of": "={{ $json.row.duplicate_of }}",
+            "first_seen_at": "={{ $json.row.first_seen_at }}",
+            "updated_at": "={{ $json.row.updated_at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "posting_key",
+              "displayName": "posting_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "content_hash",
+              "displayName": "content_hash",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source_id",
+              "displayName": "source_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "board_id",
+              "displayName": "board_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "external_id",
+              "displayName": "external_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "url",
+              "displayName": "url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "company",
+              "displayName": "company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "location",
+              "displayName": "location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "remote_type",
+              "displayName": "remote_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "timezone_hint",
+              "displayName": "timezone_hint",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "employment_type",
+              "displayName": "employment_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "budget_min",
+              "displayName": "budget_min",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "budget_max",
+              "displayName": "budget_max",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rate_type",
+              "displayName": "rate_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "skills",
+              "displayName": "skills",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "description_excerpt",
+              "displayName": "description_excerpt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "description_path",
+              "displayName": "description_path",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "attribution",
+              "displayName": "attribution",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "posted_at",
+              "displayName": "posted_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expires_at",
+              "displayName": "expires_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status_reason",
+              "displayName": "status_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "duplicate_of",
+              "displayName": "duplicate_of",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "first_seen_at",
+              "displayName": "first_seen_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": true,
+          "convertFieldsToString": false
+        }
+      },
+      "id": "4cd0fa13-5d16-fb71-d1f2-c5aa13a909c8",
+      "name": "Save posting",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2880,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $('Decide').first().json.decision }}",
+              "rightValue": "supersede",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "20a21cd1-a1a4-3adc-ea60-f24c5cebc5b3",
+      "name": "Supersedes another?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        3120,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "postings"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "posting_key",
+              "condition": "eq",
+              "keyValue": "={{ $('Decide').first().json.supersedes }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "={{ ({ status: 'duplicate', status_reason: 'superseded_by_original_source', duplicate_of: $('Decide').first().json.row.posting_key, updated_at: new Date().toISOString() }).status }}",
+            "status_reason": "={{ ({ status: 'duplicate', status_reason: 'superseded_by_original_source', duplicate_of: $('Decide').first().json.row.posting_key, updated_at: new Date().toISOString() }).status_reason }}",
+            "duplicate_of": "={{ ({ status: 'duplicate', status_reason: 'superseded_by_original_source', duplicate_of: $('Decide').first().json.row.posting_key, updated_at: new Date().toISOString() }).duplicate_of }}",
+            "updated_at": "={{ ({ status: 'duplicate', status_reason: 'superseded_by_original_source', duplicate_of: $('Decide').first().json.row.posting_key, updated_at: new Date().toISOString() }).updated_at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status_reason",
+              "displayName": "status_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "duplicate_of",
+              "displayName": "duplicate_of",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": true,
+          "convertFieldsToString": false
+        }
+      },
+      "id": "8cd12d8e-5d30-4f29-9233-86c78f104a2a",
+      "name": "Mark old as duplicate",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3360,
+        1000
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n    const d = $('Decide').first().json;\n    const buf = Buffer.from(d.description_full || '', 'utf8');\n    return [{ json: { path: d.row.description_path }, binary: { data: await this.helpers.prepareBinaryData(buf, `${d.row.posting_key}.txt`, 'text/plain') } }];"
+      },
+      "id": "a0ad5fde-3464-34e9-bb11-7638b5e20027",
+      "name": "Description file",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3600,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $json.path }}",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "d61fe2cb-57f6-2d1f-9abe-c1509534e372",
+      "name": "Write description",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        3840,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n    const d = $('Decide').first().json;\n    return [{ json: { posting_key: d.row.posting_key, description_full: d.description_full } }];"
+      },
+      "id": "f4922d9e-1dc3-7d64-aad3-56ee7edca238",
+      "name": "Evaluation input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4080,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "40-evaluate-generate"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "575ffd2c-e1f1-aef5-f095-b36a5603da43",
+      "name": "Evaluate & generate",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        4320,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n    const d = $('Decide').first().json;\n    return [{ json: { decision: d.decision, posting_key: d.row.posting_key } }];"
+      },
+      "id": "af604678-2eda-adec-31f2-45ddb85775ca",
+      "name": "Iteration result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4560,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n    const r = $input.all().map((i) => i.json);\n    const count = (...k) => r.filter((x) => k.includes(x.decision)).length;\n    const errors = ($('Normalize').first().json.normalize_errors) || 0;\n    return [{ json: { fetched: r.length, new: count('evaluate', 'supersede'), duplicates: count('duplicate'), filtered: count('filtered'), updated: count('update'), errors, posting_keys: r.map((x) => x.posting_key) } }];"
+      },
+      "id": "e65d6f52-cb51-4ea2-7b01-90f2a55c1048",
+      "name": "Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4800,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n    return [{ json: { fetched: 0, new: 0, duplicates: 0, filtered: 0, updated: 0, errors: $input.first().json.normalize_errors || 0, posting_keys: [] } }];"
+      },
+      "id": "06283af0-7092-5e23-20f5-1204d3e92ad7",
+      "name": "Empty summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5040,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "When called": {
+      "main": [
+        [
+          {
+            "node": "Get settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get settings": {
+      "main": [
+        [
+          {
+            "node": "Get filters",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get filters": {
+      "main": [
+        [
+          {
+            "node": "Normalize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize": {
+      "main": [
+        [
+          {
+            "node": "Anything to do?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anything to do?": {
+      "main": [
+        [
+          {
+            "node": "Empty summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop over postings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop over postings": {
+      "main": [
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get by key",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get by key": {
+      "main": [
+        [
+          {
+            "node": "Get by content hash",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get by content hash": {
+      "main": [
+        [
+          {
+            "node": "Decide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide": {
+      "main": [
+        [
+          {
+            "node": "By decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "By decision": {
+      "main": [
+        [
+          {
+            "node": "Touch existing",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save skipped posting",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save posting",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Touch existing": {
+      "main": [
+        [
+          {
+            "node": "Iteration result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save skipped posting": {
+      "main": [
+        [
+          {
+            "node": "Iteration result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save posting": {
+      "main": [
+        [
+          {
+            "node": "Supersedes another?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Supersedes another?": {
+      "main": [
+        [
+          {
+            "node": "Mark old as duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Description file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark old as duplicate": {
+      "main": [
+        [
+          {
+            "node": "Description file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Description file": {
+      "main": [
+        [
+          {
+            "node": "Write description",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write description": {
+      "main": [
+        [
+          {
+            "node": "Evaluation input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluation input": {
+      "main": [
+        [
+          {
+            "node": "Evaluate & generate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate & generate": {
+      "main": [
+        [
+          {
+            "node": "Iteration result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Iteration result": {
+      "main": [
+        [
+          {
+            "node": "Loop over postings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "generatedBy": "scripts/build-workflows.mjs"
+  }
+}

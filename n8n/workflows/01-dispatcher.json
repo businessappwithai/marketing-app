@@ -1,0 +1,741 @@
+{
+  "name": "01 Dispatcher",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 10
+            }
+          ]
+        }
+      },
+      "id": "12b51ff6-ed6f-1d8e-eda3-752d1d93d0b0",
+      "name": "Every 10 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "settings"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "id": "fc6922f8-a900-c5ad-9c77-75fd0899de34",
+      "name": "Get settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "sources"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "enabled",
+              "condition": "isTrue"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "6ccffe88-5a9f-72ff-7020-ba0e63e4491d",
+      "name": "Get sources",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "company_boards"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "enabled",
+              "condition": "isTrue"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "371d97a7-47b5-dd9d-295c-f743fbb6c56f",
+      "name": "Get company boards",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n    const now = Date.now();\n    const S = Object.fromEntries($('Get settings').all().map((i) => [i.json.setting_key, String(i.json.value ?? '')]));\n    if (S.system_paused === 'true') return []; // /system pause stops scheduled work\n    const boards = $('Get company boards').all().map((i) => i.json).filter((b) => b.board_id);\n    const out = [];\n    for (const { json: s } of $('Get sources').all()) {\n      if (!s.source_id || ['email', 'webhook', 'mcp'].includes(s.mechanism)) continue;\n      if (!s.adapter_workflow_id) continue; // linked by scripts/n8n-sync.mjs or by hand after import\n      const last = s.last_success_at ? Date.parse(s.last_success_at) : 0;\n      if (now - last < Number(s.poll_minutes || 60) * 60000) continue;\n      const base = { source_id: s.source_id, adapter_workflow_id: s.adapter_workflow_id, error_count: Number(s.error_count || 0), last_success_at: s.last_success_at || null, started_at: new Date(now).toISOString() };\n      if (s.category === 'company_board') {\n        for (const b of boards.filter((x) => x.platform === s.source_id)) {\n          out.push({ json: { ...base, run_id: `run_${now}_${b.board_id}`, cursor: b.last_polled_at || '', board: b } });\n        }\n      } else {\n        out.push({ json: { ...base, run_id: `run_${now}_${s.source_id}`, cursor: s.last_cursor || '', board: null } });\n      }\n    }\n    return out;"
+      },
+      "id": "d94a0189-95a2-5060-2191-2ec36d75ed19",
+      "name": "Plan runs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "16d4f70f-7bcc-09a6-829b-2baa7cb9ebae",
+      "name": "Loop over runs",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.adapter_workflow_id }}"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "a717ad03-b1ad-d71c-da15-d40f6f49c6a5",
+      "name": "Run adapter",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1440,
+        200
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n    const plan = $('Loop over runs').first().json;\n    const results = $input.all().map((i) => i.json);\n    const err = results.find((r) => r.error);\n    const res = results.find((r) => r.kind === 'adapter_result') || {};\n    return [{ json: { plan, error: err ? String(err.error.message || err.error) : '', raw_postings: res.raw_postings || [], next_cursor: res.next_cursor || plan.cursor, fetched: res.fetched || 0 } }];"
+      },
+      "id": "e449925f-d4fc-3612-9ba7-ea84d3df5a37",
+      "name": "Collect",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "30-normalize-dedupe"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "c13433bb-30fc-4d3e-0db2-c0e7086f9ea9",
+      "name": "Normalize & dedupe",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1920,
+        200
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n    const c = $('Collect').first().json;\n    const r = ($input.all()[0] || { json: {} }).json;\n    const S = Object.fromEntries($('Get settings').all().map((i) => [i.json.setting_key, String(i.json.value ?? '')]));\n    const now = new Date().toISOString();\n    const failed = Boolean(c.error);\n    const errorCount = failed ? c.plan.error_count + 1 : 0;\n    const disable = failed && errorCount >= Number(S.source_failure_disable_after || 5);\n    return [{\n      json: {\n        source: {\n          source_id: c.plan.source_id,\n          enabled: !disable,\n          error_count: errorCount,\n          last_cursor: failed || c.plan.board ? c.plan.cursor : c.next_cursor,\n          last_success_at: failed ? c.plan.last_success_at || null : now,\n        },\n        board: c.plan.board ? { board_id: c.plan.board.board_id, last_polled_at: failed ? c.plan.board.last_polled_at || null : now } : null,\n        run: {\n          run_id: c.plan.run_id, workflow: '01-dispatcher', source_id: c.plan.source_id, started_at: c.plan.started_at, finished_at: now,\n          fetched: c.fetched, new: r.new || 0, duplicates: r.duplicates || 0, filtered: r.filtered || 0, errors: (failed ? 1 : 0) + (r.errors || 0),\n          error_message: c.error.slice(0, 500),\n        },\n        disabled_now: disable,\n        alert: disable ? { content: `:no_entry: Source **${c.plan.source_id}** auto-disabled after ${errorCount} consecutive failures. Last error: ${c.error.slice(0, 300)}`, allowed_mentions: { parse: [] } } : null,\n      },\n    }];"
+      },
+      "id": "83bf8f70-9662-1451-e500-288394bd30a6",
+      "name": "Source state",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "sources"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "source_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Source state').first().json.source.source_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "enabled": "={{ $('Source state').first().json.source.enabled }}",
+            "error_count": "={{ $('Source state').first().json.source.error_count }}",
+            "last_cursor": "={{ $('Source state').first().json.source.last_cursor }}",
+            "last_success_at": "={{ $('Source state').first().json.source.last_success_at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "enabled",
+              "displayName": "enabled",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_count",
+              "displayName": "error_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_cursor",
+              "displayName": "last_cursor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_success_at",
+              "displayName": "last_success_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": true,
+          "convertFieldsToString": false
+        }
+      },
+      "id": "603694b9-d4fe-c493-79f9-36f1772d0167",
+      "name": "Update source",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2400,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "company_boards"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "board_id",
+              "condition": "eq",
+              "keyValue": "={{ ($('Source state').first().json.board || {}).board_id || '__none__' }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "last_polled_at": "={{ ($('Source state').first().json.board || {}).last_polled_at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "last_polled_at",
+              "displayName": "last_polled_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": true,
+          "convertFieldsToString": false
+        }
+      },
+      "id": "f9527773-34ea-9281-d669-5d697d9a8b19",
+      "name": "Update board",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2640,
+        200
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "runs"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "run_id": "={{ $('Source state').first().json.run.run_id }}",
+            "workflow": "={{ $('Source state').first().json.run.workflow }}",
+            "source_id": "={{ $('Source state').first().json.run.source_id }}",
+            "started_at": "={{ $('Source state').first().json.run.started_at }}",
+            "finished_at": "={{ $('Source state').first().json.run.finished_at }}",
+            "fetched": "={{ $('Source state').first().json.run.fetched }}",
+            "new": "={{ $('Source state').first().json.run.new }}",
+            "duplicates": "={{ $('Source state').first().json.run.duplicates }}",
+            "filtered": "={{ $('Source state').first().json.run.filtered }}",
+            "errors": "={{ $('Source state').first().json.run.errors }}",
+            "error_message": "={{ $('Source state').first().json.run.error_message }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source_id",
+              "displayName": "source_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "started_at",
+              "displayName": "started_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "finished_at",
+              "displayName": "finished_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "fetched",
+              "displayName": "fetched",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "new",
+              "displayName": "new",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "duplicates",
+              "displayName": "duplicates",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filtered",
+              "displayName": "filtered",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "errors",
+              "displayName": "errors",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": true,
+          "convertFieldsToString": false
+        }
+      },
+      "id": "f4ce1f63-e83a-0f71-282d-40f80a62da09",
+      "name": "Log run",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2880,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $('Source state').first().json.disabled_now }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e97f79b8-fc2c-a924-304d-557d86fc4f94",
+      "name": "Disabled now?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        3120,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://discord.com/api/v10/channels/{{ $('Get settings').all().find((i) => i.json.setting_key === 'discord_channel_ops')?.json.value }}/messages",
+        "options": {
+          "timeout": 30000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "AppWithAI-JobPipeline/0.1 (+self-hosted n8n)"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Source state').first().json.alert) }}"
+      },
+      "id": "695b21b9-0ec0-ee0a-faa9-d962de921423",
+      "name": "Alert #job-ops",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3360,
+        400
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Discord Bot (Authorization: Bot …)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every 10 minutes": {
+      "main": [
+        [
+          {
+            "node": "Get settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get settings": {
+      "main": [
+        [
+          {
+            "node": "Get sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get sources": {
+      "main": [
+        [
+          {
+            "node": "Get company boards",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get company boards": {
+      "main": [
+        [
+          {
+            "node": "Plan runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan runs": {
+      "main": [
+        [
+          {
+            "node": "Loop over runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop over runs": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Run adapter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run adapter": {
+      "main": [
+        [
+          {
+            "node": "Collect",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect": {
+      "main": [
+        [
+          {
+            "node": "Normalize & dedupe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize & dedupe": {
+      "main": [
+        [
+          {
+            "node": "Source state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Source state": {
+      "main": [
+        [
+          {
+            "node": "Update source",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update source": {
+      "main": [
+        [
+          {
+            "node": "Update board",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update board": {
+      "main": [
+        [
+          {
+            "node": "Log run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log run": {
+      "main": [
+        [
+          {
+            "node": "Disabled now?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Disabled now?": {
+      "main": [
+        [
+          {
+            "node": "Alert #job-ops",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop over runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert #job-ops": {
+      "main": [
+        [
+          {
+            "node": "Loop over runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "generatedBy": "scripts/build-workflows.mjs"
+  }
+}

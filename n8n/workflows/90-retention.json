@@ -1,0 +1,701 @@
+{
+  "name": "90 Retention & expiry",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 2,
+              "triggerAtMinute": 40
+            }
+          ]
+        }
+      },
+      "id": "3bde8b2a-a619-246b-862d-f6be96353e8c",
+      "name": "Daily 02:40",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "settings"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "id": "a451cf8f-44bb-2b1f-148a-40a6382a4cf7",
+      "name": "Get settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "postings"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "updated_at",
+              "condition": "lt",
+              "keyValue": "={{ new Date(Date.now() - 30 * 86400000).toISOString() }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "c6e36270-0996-a655-3872-b616730fe43e",
+      "name": "Get stale postings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n    const rows = $('Get stale postings').all().map((i) => i.json).filter((r) => ['filtered', 'duplicate', 'expired', 'rejected'].includes(r.status));\n    const day = new Date().toISOString().slice(0, 10);\n    const path = `/data/artifacts/archive/${day}/postings.jsonl`;\n    const buf = Buffer.from(rows.map((r) => JSON.stringify(r)).join('\\n') + (rows.length ? '\\n' : ''), 'utf8');\n    return [{ json: { path, count: rows.length, keys: rows.map((r) => r.posting_key) }, binary: { data: await this.helpers.prepareBinaryData(buf, 'postings.jsonl', 'application/x-ndjson') } }];"
+      },
+      "id": "cbb2b2ee-3eb8-0d5d-91a2-cb89694da861",
+      "name": "Archive batch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $json.path }}",
+        "dataPropertyName": "data",
+        "options": {
+          "append": true
+        }
+      },
+      "id": "6bfa4618-231b-95be-ee10-2046ce4ee54f",
+      "name": "Write archive",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n    return $('Archive batch').first().json.keys.map((posting_key) => ({ json: { posting_key } }));"
+      },
+      "id": "b2a79bc3-da64-87e0-a21d-a19a6ccf7c7e",
+      "name": "Keys to delete",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ],
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "postings"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "posting_key",
+              "condition": "eq",
+              "keyValue": "={{ $json.posting_key }}"
+            }
+          ]
+        }
+      },
+      "id": "b26f3c7f-6e7e-34b0-b740-c73fcfa9efdd",
+      "name": "Delete archived postings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "runs"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "started_at",
+              "condition": "lt",
+              "keyValue": "={{ new Date(Date.now() - 14 * 86400000).toISOString() }}"
+            }
+          ]
+        }
+      },
+      "id": "61d079a7-d14e-dc64-0011-3617b4c07fa9",
+      "name": "Delete old runs",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        0
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "email_messages"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "received_at",
+              "condition": "lt",
+              "keyValue": "={{ new Date(Date.now() - 90 * 86400000).toISOString() }}"
+            }
+          ]
+        }
+      },
+      "id": "82785de5-2d7a-5321-2f63-056cfb6c1d74",
+      "name": "Delete old email records",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1920,
+        0
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "research_reports"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "retention_until",
+              "condition": "lt",
+              "keyValue": "={{ new Date().toISOString() }}"
+            }
+          ]
+        }
+      },
+      "id": "198b56eb-d76f-6aa4-c241-4ac174d9b195",
+      "name": "Delete expired research reports",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2160,
+        0
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "leads"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "retention_until",
+              "condition": "lt",
+              "keyValue": "={{ new Date().toISOString() }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "1791bdc0-33ae-bac9-bb63-3883b647029a",
+      "name": "Get expired leads",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2400,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n    const keep = ['approved', 'brief_building', 'brief_ready', 'brief_approved'];\n    return $('Get expired leads').all().map((i) => i.json).filter((l) => l.lead_id && !keep.includes(l.status)).map((l) => ({ json: { lead_id: l.lead_id } }));"
+      },
+      "id": "3ff52e26-747d-26b4-eb7e-3553e3606d24",
+      "name": "Expired lead ids",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "lead_evidence"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "lead_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.lead_id }}"
+            }
+          ]
+        }
+      },
+      "id": "09264aba-d791-01c7-e180-c84a7f307032",
+      "name": "Delete expired lead evidence",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2880,
+        0
+      ],
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "leads"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "lead_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Expired lead ids').item.json.lead_id }}"
+            }
+          ]
+        }
+      },
+      "id": "136ab6f6-66e4-31c3-c54c-bbcada90bc21",
+      "name": "Delete expired leads",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "approvals"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "pending"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "05c24a42-d4e0-85bd-4399-79cbc8a8d4ca",
+      "name": "Get pending approvals",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3360,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n    const now = new Date();\n    return $('Get pending approvals').all().map((i) => i.json)\n      .filter((a) => a.approval_id && a.expires_at && new Date(a.expires_at) < now)\n      .map((a) => ({ json: { approval_id: a.approval_id, row: { status: 'expired' } } }));"
+      },
+      "id": "33bbf4a1-f2c2-259c-3862-3e1409fa0a22",
+      "name": "Expired approvals",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3600,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "approvals"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "approval_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.approval_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "={{ $json.row.status }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": true,
+          "convertFieldsToString": false
+        }
+      },
+      "id": "faa289d5-1aa3-4341-4cc9-697346305a9b",
+      "name": "Expire approvals",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3840,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n    const archived = $('Archive batch').first().json.count;\n    const expired = $('Expired approvals').all().length;\n    return [{ json: { discord: { content: `:broom: Retention: archived ${archived} postings, expired ${expired} approvals. Old runs (14 d), email records (90 d) and research data past retention pruned. Data Table size: check Settings → Data tables (alert at 70 %).`, allowed_mentions: { parse: [] } } } }];"
+      },
+      "id": "efd94e09-902a-9dbb-6063-23b3792e0b66",
+      "name": "Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4080,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://discord.com/api/v10/channels/{{ $('Get settings').all().find((i) => i.json.setting_key === 'discord_channel_ops')?.json.value }}/messages",
+        "options": {
+          "timeout": 30000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "AppWithAI-JobPipeline/0.1 (+self-hosted n8n)"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.discord) }}"
+      },
+      "id": "7ddb6e43-f2e1-f8dc-4e7f-c236fd1b3b49",
+      "name": "Post to #job-ops",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4320,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Discord Bot (Authorization: Bot …)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Daily 02:40": {
+      "main": [
+        [
+          {
+            "node": "Get settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get settings": {
+      "main": [
+        [
+          {
+            "node": "Get stale postings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get stale postings": {
+      "main": [
+        [
+          {
+            "node": "Archive batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Archive batch": {
+      "main": [
+        [
+          {
+            "node": "Write archive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write archive": {
+      "main": [
+        [
+          {
+            "node": "Keys to delete",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Delete old runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keys to delete": {
+      "main": [
+        [
+          {
+            "node": "Delete archived postings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete old runs": {
+      "main": [
+        [
+          {
+            "node": "Delete old email records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete old email records": {
+      "main": [
+        [
+          {
+            "node": "Get pending approvals",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Delete expired research reports",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get pending approvals": {
+      "main": [
+        [
+          {
+            "node": "Expired approvals",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expired approvals": {
+      "main": [
+        [
+          {
+            "node": "Expire approvals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete expired research reports": {
+      "main": [
+        [
+          {
+            "node": "Get expired leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get expired leads": {
+      "main": [
+        [
+          {
+            "node": "Expired lead ids",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expired lead ids": {
+      "main": [
+        [
+          {
+            "node": "Delete expired lead evidence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete expired lead evidence": {
+      "main": [
+        [
+          {
+            "node": "Delete expired leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summary": {
+      "main": [
+        [
+          {
+            "node": "Post to #job-ops",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "generatedBy": "scripts/build-workflows.mjs"
+  }
+}

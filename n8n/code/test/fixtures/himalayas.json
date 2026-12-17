@@ -1,0 +1,42 @@
+{
+  "updatedAt": 1765965600,
+  "offset": 0,
+  "limit": 2,
+  "totalCount": 2,
+  "jobs": [
+    {
+      "title": "Senior Workflow Automation Engineer",
+      "excerpt": "Build internal tools and approval workflows.",
+      "companyName": "Example Logistics",
+      "employmentType": "Full Time",
+      "minSalary": 90000,
+      "maxSalary": 120000,
+      "currency": "USD",
+      "seniority": ["Senior"],
+      "locationRestrictions": ["United States", "Canada"],
+      "timezoneRestrictions": [-5, -8],
+      "categories": ["Automation", "Internal Tools"],
+      "parentCategories": ["Engineering"],
+      "description": "<p>We need a <strong>CRM</strong> and approval workflow portal.</p><ul><li>Forms</li><li>Dashboards</li></ul>",
+      "pubDate": 1765962000,
+      "expiryDate": 1768554000,
+      "applicationLink": "https://himalayas.app/companies/example-logistics/jobs/senior-workflow-automation-engineer?utm_source=rss",
+      "guid": "https://himalayas.app/companies/example-logistics/jobs/senior-workflow-automation-engineer"
+    },
+    {
+      "title": "Logo Designer",
+      "excerpt": "Design a logo.",
+      "companyName": "Example Brand Co",
+      "employmentType": "Contractor",
+      "locationRestrictions": [],
+      "timezoneRestrictions": [],
+      "categories": ["Design"],
+      "parentCategories": [],
+      "description": "<p>Create a new logo and brand identity.</p>",
+      "pubDate": 1765962000,
+      "expiryDate": 1768554000,
+      "applicationLink": "https://himalayas.app/companies/example-brand-co/jobs/logo-designer",
+      "guid": "https://himalayas.app/companies/example-brand-co/jobs/logo-designer"
+    }
+  ]
+}

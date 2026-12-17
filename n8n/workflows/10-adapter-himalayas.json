@@ -1,0 +1,127 @@
+{
+  "name": "10 Adapter · Himalayas",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "459236b8-3bc9-0826-9fad-e8e3b56bb6a0",
+      "name": "When called by dispatcher",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://himalayas.app/jobs/api",
+        "options": {
+          "timeout": 30000,
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "type": "qs",
+                    "name": "offset",
+                    "value": "={{ $pageCount * 20 }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.jobs || $response.body.jobs.length < 20 || ($('When called by dispatcher').first().json.cursor && $response.body.jobs.length && ($response.body.jobs[$response.body.jobs.length - 1].pubDate * 1000) <= Date.parse($('When called by dispatcher').first().json.cursor)) }}",
+              "limitPagesFetched": true,
+              "maxRequests": 5,
+              "requestInterval": 1000
+            }
+          }
+        },
+        "authentication": "none",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "limit",
+              "value": "20"
+            },
+            {
+              "name": "offset",
+              "value": "0"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "AppWithAI-JobPipeline/0.1 (+self-hosted n8n)"
+            }
+          ]
+        }
+      },
+      "id": "670c78fb-a280-9113-f1f9-db8d5974e329",
+      "name": "Fetch Himalayas jobs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n    const input = $('When called by dispatcher').first().json;\n    const cursor = input.cursor ? Date.parse(input.cursor) : 0;\n    const jobs = $input.all().flatMap((i) => i.json.jobs || []);\n    const now = new Date().toISOString();\n    const raw = [];\n    let newest = cursor;\n    for (const j of jobs) {\n      const pub = (j.pubDate || 0) * 1000;\n      if (cursor && pub && pub <= cursor) continue;\n      newest = Math.max(newest, pub);\n      raw.push({ kind: 'raw_posting', source_id: 'himalayas', external_id: String(j.guid || j.applicationLink), url: j.guid || j.applicationLink, raw_payload: JSON.stringify(j), fetched_at: now });\n    }\n    return [{ json: { kind: 'adapter_result', source_id: 'himalayas', raw_postings: raw, next_cursor: newest ? new Date(newest).toISOString() : input.cursor, fetched: jobs.length, errors: 0 } }];"
+      },
+      "id": "84a23040-1bfa-ddff-4f65-e2bf2930f202",
+      "name": "To raw postings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "When called by dispatcher": {
+      "main": [
+        [
+          {
+            "node": "Fetch Himalayas jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Himalayas jobs": {
+      "main": [
+        [
+          {
+            "node": "To raw postings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "generatedBy": "scripts/build-workflows.mjs"
+  }
+}
