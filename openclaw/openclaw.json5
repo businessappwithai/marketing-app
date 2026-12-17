@@ -1,0 +1,75 @@
+// OpenClaw gateway config for the job pipeline (on-prem, open-source models).
+// Mounted read-only into the openclaw container (OPENCLAW_CONFIG_PATH +
+// OPENCLAW_CONFIG_READONLY=1, so the gateway never rewrites it). Secrets are
+// NOT stored here: ${VAR} values are substituted from the container env.
+//
+// n8n talks to this gateway only over the private compose network:
+//   POST http://openclaw:18789/v1/chat/completions   (model: "openclaw/jobs")
+//   Authorization: Bearer ${OPENCLAW_GATEWAY_TOKEN}
+// The bearer token grants full operator access to the gateway, so the port
+// is never published and Caddy never routes to it.
+{
+  gateway: {
+    mode: "local", // this host runs the gateway (required to start it)
+    port: 18789,
+    bind: "lan", // 0.0.0.0 inside the container; reachable only on the compose network
+    auth: { mode: "token", token: "${OPENCLAW_GATEWAY_TOKEN}" },
+    http: {
+      endpoints: {
+        chatCompletions: { enabled: true },
+      },
+    },
+  },
+
+  // Local open-weight model served by Ollama (native API, no /v1 suffix).
+  models: {
+    providers: {
+      ollama: {
+        baseUrl: "${OLLAMA_BASE_URL}",
+        apiKey: "ollama-local",
+        api: "ollama",
+        timeoutSeconds: 300,
+        models: [
+          {
+            id: "${OLLAMA_MODEL}",
+            name: "${OLLAMA_MODEL}",
+            input: ["text"],
+            contextTokens: 16384,
+            params: { num_ctx: 16384, thinking: false, keep_alive: "30m" },
+          },
+        ],
+      },
+    },
+  },
+
+  agents: {
+    defaults: {
+      model: { primary: "ollama/${OLLAMA_MODEL}" },
+    },
+    entries: {
+      // Pure text-in / JSON-out agent used by n8n. It must never act on its
+      // own: every tool group is denied and it sees no skills. Prompts,
+      // schemas and the AppWithAI profile are sent in the request messages.
+      jobs: {
+        workspace: "/home/node/.openclaw/workspace-jobs",
+        skills: [],
+        tools: {
+          deny: [
+            "group:fs",
+            "group:runtime",
+            "group:web",
+            "group:sessions",
+            "group:memory",
+            "group:ui",
+            "group:automation",
+            "group:messaging",
+            "group:nodes",
+            "group:agents",
+            "group:media",
+            "group:github",
+          ],
+        },
+      },
+    },
+  },
+}

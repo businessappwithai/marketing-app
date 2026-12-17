@@ -1,0 +1,105 @@
+{
+  "name": "11 Adapter · Greenhouse board",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "6b408423-31c7-81ee-3b15-84b04a8e1761",
+      "name": "When called by dispatcher",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://boards-api.greenhouse.io/v1/boards/{{ encodeURIComponent($json.board.identifier) }}/jobs",
+        "options": {
+          "timeout": 30000
+        },
+        "authentication": "none",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "content",
+              "value": "true"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "AppWithAI-JobPipeline/0.1 (+self-hosted n8n)"
+            }
+          ]
+        }
+      },
+      "id": "cca74546-8c15-0585-503c-c35af9270d06",
+      "name": "Fetch Greenhouse board",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n    const input = $('When called by dispatcher').first().json;\n    const jobs = $input.all().flatMap((i) => i.json.jobs || []);\n    const now = new Date().toISOString();\n    const raw = jobs.map((job) => ({ kind: 'raw_posting', source_id: 'greenhouse', external_id: String(job.id), url: job.absolute_url, raw_payload: JSON.stringify({ job, board: input.board }), fetched_at: now }));\n    return [{ json: { kind: 'adapter_result', source_id: 'greenhouse', raw_postings: raw, next_cursor: now, fetched: jobs.length, errors: 0 } }];"
+      },
+      "id": "0f8f14b9-5fda-5488-6177-4a798cbe1e65",
+      "name": "To raw postings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "When called by dispatcher": {
+      "main": [
+        [
+          {
+            "node": "Fetch Greenhouse board",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Greenhouse board": {
+      "main": [
+        [
+          {
+            "node": "To raw postings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "generatedBy": "scripts/build-workflows.mjs"
+  }
+}

@@ -1,0 +1,13 @@
+00-error-handler
+10-adapter-himalayas
+11-adapter-greenhouse
+12-adapter-lever
+16-adapter-feeds
+60-execute-action
+40-evaluate-generate
+30-normalize-dedupe
+25-webhook-intake
+20-email-ingest
+50-discord-interactions
+01-dispatcher
+90-retention

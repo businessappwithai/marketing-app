@@ -1,0 +1,8 @@
+.env
+openclaw/.env
+node_modules/
+*.eml
+artifacts/
+backups/
+.DS_Store
+config/n8n-ids.local.json

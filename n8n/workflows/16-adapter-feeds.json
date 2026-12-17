@@ -1,0 +1,421 @@
+{
+  "name": "16 Adapter · Public feeds (Remote OK, Remotive, Jobicy, WWR)",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "dcefe36d-a8c5-3abb-9478-9ba21088c3c7",
+      "name": "When called by dispatcher",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.source_id }}",
+                    "rightValue": "remoteok",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "remoteok"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.source_id }}",
+                    "rightValue": "remotive",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "remotive"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.source_id }}",
+                    "rightValue": "jobicy",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "jobicy"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.source_id }}",
+                    "rightValue": "weworkremotely",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "weworkremotely"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "aaf35ff9-e84e-c973-46f0-f21be3d21f44",
+      "name": "By source",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://remoteok.com/api",
+        "options": {
+          "timeout": 30000
+        },
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "AppWithAI-JobPipeline/0.1 (+self-hosted n8n)"
+            }
+          ]
+        }
+      },
+      "id": "8007e581-ea5c-c148-6407-a9a9a2e24fb2",
+      "name": "Fetch Remote OK",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://remotive.com/api/remote-jobs",
+        "options": {
+          "timeout": 30000
+        },
+        "authentication": "none",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "category",
+              "value": "software-dev"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "AppWithAI-JobPipeline/0.1 (+self-hosted n8n)"
+            }
+          ]
+        }
+      },
+      "id": "ec90b2fd-3956-91e4-9918-ce37dcef6d76",
+      "name": "Fetch Remotive",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        200
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://jobicy.com/api/v2/remote-jobs",
+        "options": {
+          "timeout": 30000
+        },
+        "authentication": "none",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "count",
+              "value": "50"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "AppWithAI-JobPipeline/0.1 (+self-hosted n8n)"
+            }
+          ]
+        }
+      },
+      "id": "3ed8d1b3-677b-1461-e84d-f3dec1615603",
+      "name": "Fetch Jobicy",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        400
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n    return [\n      'https://weworkremotely.com/categories/remote-programming-jobs.rss',\n      'https://weworkremotely.com/categories/remote-full-stack-programming-jobs.rss',\n      'https://weworkremotely.com/categories/remote-product-jobs.rss',\n    ].map((feed_url) => ({ json: { feed_url } }));"
+      },
+      "id": "7a9a50ca-9a00-71c3-46be-d8032a6da3fe",
+      "name": "WWR feed list",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.feed_url }}",
+        "options": {}
+      },
+      "id": "1f7f52f5-b72d-3eb1-bfd5-1e2fed2b5d4b",
+      "name": "Read WWR RSS",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n    const now = new Date().toISOString();\n    const jobs = $input.all().map((i) => i.json).filter((j) => j && j.id && j.position); // first element is the legal notice\n    const raw = jobs.map((j) => ({ kind: 'raw_posting', source_id: \"remoteok\", external_id: String(j.id), url: j.url, raw_payload: JSON.stringify(j), fetched_at: now }));\n    return [{ json: { kind: 'adapter_result', source_id: \"remoteok\", raw_postings: raw, next_cursor: now, fetched: jobs.length, errors: 0 } }];"
+      },
+      "id": "94ab91b6-4db1-a5d5-3874-306e687e3ebe",
+      "name": "Wrap Remote OK",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n    const now = new Date().toISOString();\n    const jobs = $input.all().flatMap((i) => i.json.jobs || []);\n    const raw = jobs.map((j) => ({ kind: 'raw_posting', source_id: \"remotive\", external_id: String(j.id), url: j.url, raw_payload: JSON.stringify(j), fetched_at: now }));\n    return [{ json: { kind: 'adapter_result', source_id: \"remotive\", raw_postings: raw, next_cursor: now, fetched: jobs.length, errors: 0 } }];"
+      },
+      "id": "abad3d78-d424-2e6a-11d8-9f0214c93402",
+      "name": "Wrap Remotive",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n    const now = new Date().toISOString();\n    const jobs = $input.all().flatMap((i) => i.json.jobs || []);\n    const raw = jobs.map((j) => ({ kind: 'raw_posting', source_id: \"jobicy\", external_id: String(j.id), url: j.url, raw_payload: JSON.stringify(j), fetched_at: now }));\n    return [{ json: { kind: 'adapter_result', source_id: \"jobicy\", raw_postings: raw, next_cursor: now, fetched: jobs.length, errors: 0 } }];"
+      },
+      "id": "19d91eb5-9c40-def9-e6e8-8d3a065e79a7",
+      "name": "Wrap Jobicy",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n    const now = new Date().toISOString();\n    const items = $input.all().map((i) => i.json).filter((j) => j && (j.guid || j.link));\n    const raw = items.map((j) => ({ kind: 'raw_posting', source_id: \"weworkremotely\", external_id: String(j.guid || j.link), url: j.link, raw_payload: JSON.stringify(j), fetched_at: now }));\n    return [{ json: { kind: 'adapter_result', source_id: \"weworkremotely\", raw_postings: raw, next_cursor: now, fetched: items.length, errors: 0 } }];"
+      },
+      "id": "4f1e1fd1-2b7b-5416-fd6a-72af8c0d54b4",
+      "name": "Wrap WWR",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2400,
+        600
+      ]
+    }
+  ],
+  "connections": {
+    "When called by dispatcher": {
+      "main": [
+        [
+          {
+            "node": "By source",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "By source": {
+      "main": [
+        [
+          {
+            "node": "Fetch Remote OK",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fetch Remotive",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fetch Jobicy",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "WWR feed list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Remote OK": {
+      "main": [
+        [
+          {
+            "node": "Wrap Remote OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Remotive": {
+      "main": [
+        [
+          {
+            "node": "Wrap Remotive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Jobicy": {
+      "main": [
+        [
+          {
+            "node": "Wrap Jobicy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WWR feed list": {
+      "main": [
+        [
+          {
+            "node": "Read WWR RSS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read WWR RSS": {
+      "main": [
+        [
+          {
+            "node": "Wrap WWR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "generatedBy": "scripts/build-workflows.mjs"
+  }
+}

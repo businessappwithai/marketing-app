@@ -1,0 +1,86 @@
+{
+  "gateway": {
+    "mode": "local",
+    "port": 18789,
+    "bind": "lan",
+    "auth": {
+      "mode": "token",
+      "token": "${OPENCLAW_GATEWAY_TOKEN}"
+    },
+    "http": {
+      "endpoints": {
+        "chatCompletions": {
+          "enabled": true
+        }
+      }
+    },
+    "controlUi": {
+      "allowedOrigins": [
+        "http://localhost:18789",
+        "http://127.0.0.1:18789"
+      ]
+    }
+  },
+  "models": {
+    "providers": {
+      "ollama": {
+        "baseUrl": "${OLLAMA_BASE_URL}",
+        "apiKey": "ollama-local",
+        "api": "ollama",
+        "timeoutSeconds": 300,
+        "models": [
+          {
+            "id": "${OLLAMA_MODEL}",
+            "name": "${OLLAMA_MODEL}",
+            "input": [
+              "text"
+            ],
+            "contextTokens": 16384,
+            "params": {
+              "num_ctx": 16384,
+              "thinking": false,
+              "keep_alive": "30m"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "agents": {
+    "defaults": {
+      "model": {
+        "primary": "ollama/${OLLAMA_MODEL}"
+      }
+    },
+    "entries": {
+      "jobs": {
+        "workspace": "/home/node/.openclaw/workspace-jobs",
+        "skills": [],
+        "tools": {
+          "deny": [
+            "group:fs",
+            "group:runtime",
+            "group:web",
+            "group:sessions",
+            "group:memory",
+            "group:ui",
+            "group:automation",
+            "group:messaging",
+            "group:nodes",
+            "group:agents",
+            "group:media",
+            "group:github"
+          ]
+        }
+      }
+    }
+  },
+  "meta": {
+    "migrations": {
+      "modelPolicyAllowlist": true,
+      "skillWorkshopPlugin": true,
+      "skillLibraryToolSplit": true
+    },
+    "lastTouchedVersion": "2026.12.14"
+  }
+}

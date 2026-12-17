@@ -1,0 +1,112 @@
+{
+  "$comment": "Data Table definitions. Mirrors docs/architecture/03-data-model.md. Used by scripts/bootstrap-data-tables.mjs. Types: string | number | boolean | date.",
+  "tables": [
+    {
+      "name": "sources",
+      "key": "source_id",
+      "seed": "seed/sources.csv",
+      "columns": {
+        "source_id": "string", "name": "string", "category": "string", "tier": "string", "mechanism": "string",
+        "adapter_workflow": "string", "adapter_workflow_id": "string", "enabled": "boolean", "allow_submit": "boolean", "poll_minutes": "number",
+        "last_cursor": "string", "last_success_at": "date", "error_count": "number", "phase": "number", "notes": "string"
+      }
+    },
+    {
+      "name": "company_boards",
+      "key": "board_id",
+      "seed": "seed/company_boards.csv",
+      "columns": {
+        "board_id": "string", "platform": "string", "identifier": "string", "company_name": "string",
+        "enabled": "boolean", "last_polled_at": "date"
+      }
+    },
+    {
+      "name": "filters",
+      "key": "filter_id",
+      "seed": "seed/filters.json",
+      "columns": { "filter_id": "string", "kind": "string", "value": "string", "enabled": "boolean" }
+    },
+    {
+      "name": "email_routes",
+      "key": "route_id",
+      "seed": "seed/email_routes.csv",
+      "columns": {
+        "route_id": "string", "sender_domain": "string", "subject_regex": "string", "source_id": "string",
+        "parser": "string", "priority": "number"
+      }
+    },
+    {
+      "name": "postings",
+      "key": "posting_key",
+      "columns": {
+        "posting_key": "string", "content_hash": "string", "source_id": "string", "board_id": "string",
+        "external_id": "string", "url": "string", "title": "string", "company": "string", "location": "string",
+        "remote_type": "string", "timezone_hint": "string", "employment_type": "string",
+        "budget_min": "number", "budget_max": "number", "currency": "string", "rate_type": "string",
+        "skills": "string", "description_excerpt": "string", "description_path": "string", "attribution": "string",
+        "posted_at": "date", "expires_at": "date", "status": "string", "status_reason": "string",
+        "duplicate_of": "string", "first_seen_at": "date", "updated_at": "date"
+      }
+    },
+    {
+      "name": "evaluations",
+      "key": "posting_key",
+      "columns": {
+        "posting_key": "string", "score": "number", "fit_band": "string", "rationale": "string",
+        "appwithai_modules": "string", "risks": "string", "model_version": "string", "prompt_version": "string",
+        "evaluated_at": "date"
+      }
+    },
+    {
+      "name": "proposals",
+      "key": "proposal_id",
+      "columns": {
+        "proposal_id": "string", "posting_key": "string", "version": "number", "summary": "string",
+        "package_path": "string", "mmd_path": "string", "proposal_text_path": "string",
+        "bid_amount": "number", "bid_currency": "string", "bid_period_days": "number", "created_at": "date"
+      }
+    },
+    {
+      "name": "approvals",
+      "key": "approval_id",
+      "columns": {
+        "approval_id": "string", "posting_key": "string", "proposal_id": "string", "discord_message_id": "string",
+        "discord_channel_id": "string", "action": "string", "status": "string", "nonce": "string",
+        "decided_by": "string", "decided_at": "date", "expires_at": "date", "snooze_until": "date"
+      }
+    },
+    {
+      "name": "actions_log",
+      "key": "action_id",
+      "columns": {
+        "action_id": "string", "approval_id": "string", "posting_key": "string", "source_id": "string",
+        "endpoint": "string", "request_hash": "string", "response_code": "number", "result": "string",
+        "error": "string", "dry_run": "boolean", "executed_at": "date"
+      }
+    },
+    {
+      "name": "email_messages",
+      "key": "message_id",
+      "columns": {
+        "message_id": "string", "mailbox": "string", "sender_domain": "string", "subject": "string",
+        "detected_source": "string", "classification": "string", "parser": "string", "parse_status": "string",
+        "posting_keys": "string", "message_path": "string", "received_at": "date"
+      }
+    },
+    {
+      "name": "runs",
+      "key": "run_id",
+      "columns": {
+        "run_id": "string", "workflow": "string", "source_id": "string", "started_at": "date", "finished_at": "date",
+        "fetched": "number", "new": "number", "duplicates": "number", "filtered": "number", "errors": "number",
+        "error_message": "string"
+      }
+    },
+    {
+      "name": "settings",
+      "key": "setting_key",
+      "seed": "seed/settings.csv",
+      "columns": { "setting_key": "string", "value": "string" }
+    }
+  ]
+}

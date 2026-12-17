@@ -1,0 +1,941 @@
+{
+  "name": "50 Discord interactions",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "discord/interactions",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "47fc4055-2707-e013-743f-c94778f5406f",
+      "name": "Discord webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "discord-interactions"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n    let raw;\n    try {\n      raw = await this.helpers.getBinaryDataBuffer(0, 'data');\n    } catch (e) {\n      raw = Buffer.from(JSON.stringify($input.first().json.body || {}));\n    }\n    return [{ json: { headers: $input.first().json.headers, raw_b64: raw.toString('base64') } }];"
+      },
+      "id": "74d4709a-e07f-15e8-0e4d-90b883d8565d",
+      "name": "Capture raw body",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "settings"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "id": "5aca8ea6-2807-0122-0549-c80d51460b33",
+      "name": "Get settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared discord-verify\n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- BEGIN SHARED discord-verify ----\nconst __dcrypto = require('crypto');\nconst ED25519_SPKI_PREFIX = '302a300506032b6570032100';\n\n/**\n * @param {string} publicKeyHex Discord application public key (hex, 32 bytes)\n * @param {string} signatureHex X-Signature-Ed25519 header\n * @param {string} timestamp    X-Signature-Timestamp header\n * @param {string|Buffer} rawBody exact request body bytes\n * @param {number} [nowSec]     for tests; rejects timestamps older/newer than 5 min\n */\nfunction verifyDiscordSignature(publicKeyHex, signatureHex, timestamp, rawBody, nowSec) {\n  try {\n    if (!publicKeyHex || !signatureHex || !timestamp) return false;\n    const now = typeof nowSec === 'number' ? nowSec : Math.floor(Date.now() / 1000);\n    if (Math.abs(now - Number(timestamp)) > 300) return false;\n    const key = __dcrypto.createPublicKey({\n      key: Buffer.from(ED25519_SPKI_PREFIX + publicKeyHex, 'hex'),\n      format: 'der',\n      type: 'spki',\n    });\n    const msg = Buffer.concat([Buffer.from(String(timestamp)), Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(String(rawBody))]);\n    return __dcrypto.verify(null, msg, key, Buffer.from(signatureHex, 'hex'));\n  } catch (e) {\n    return false;\n  }\n}\n\nconst ACTIONS = ['submit', 'confirm_submit', 'open_link', 'mark_applied', 'reject', 'snooze', 'regenerate', 'retry'];\n\nfunction buildCustomId(action, approvalId, nonce) {\n  if (!ACTIONS.includes(action)) throw new Error(`unknown action ${action}`);\n  const id = `act:${action}:${approvalId}:${nonce}`;\n  if (id.length > 100) throw new Error('custom_id exceeds 100 chars');\n  return id;\n}\n\nfunction parseCustomId(customId) {\n  const m = /^act:([a-z_]+):([A-Za-z0-9-]+):([A-Za-z0-9]+)$/.exec(String(customId || ''));\n  if (!m || !ACTIONS.includes(m[1])) return null;\n  return { action: m[1], approval_id: m[2], nonce: m[3] };\n}\n\n/** Returns an error string, or '' when the approval may be acted on. */\nfunction checkApproval(approval, parsed, userId, approverIds, nowIso) {\n  if (!approverIds.includes(String(userId))) return 'not_authorized';\n  if (!approval) return 'unknown_approval';\n  if (approval.nonce !== parsed.nonce) return 'stale_nonce';\n  if (parsed.action === 'retry') {\n    if (approval.status !== 'failed') return `bad_status:${approval.status}`;\n  } else if (approval.status !== 'pending') {\n    return `bad_status:${approval.status}`;\n  }\n  if (approval.expires_at && new Date(approval.expires_at) < new Date(nowIso || Date.now())) return 'expired';\n  return '';\n}\n// ---- END SHARED discord-verify ----\n\n// ---- node logic ----\n    const S = Object.fromEntries($('Get settings').all().map((i) => [i.json.setting_key, String(i.json.value ?? '')]));\n    const c = $('Capture raw body').first().json;\n    const raw = Buffer.from(c.raw_b64, 'base64');\n    const h = c.headers || {};\n    const ok = verifyDiscordSignature(S.discord_public_key, h['x-signature-ed25519'], h['x-signature-timestamp'], raw);\n    if (!ok) return [{ json: { route: 'invalid', status: 401, response: { error: 'invalid request signature' } } }];\n    const i = JSON.parse(raw.toString('utf8'));\n    if (i.type === 1) return [{ json: { route: 'ping', status: 200, response: { type: 1 } } }];\n    const user = (i.member && i.member.user) || i.user || {};\n    const approvers = String(S.discord_approver_ids || '').split(',').map((x) => x.trim()).filter(Boolean);\n    const ephemeral = (content) => ({ type: 4, data: { content, flags: 64, allowed_mentions: { parse: [] } } });\n    if (!approvers.includes(String(user.id))) return [{ json: { route: 'denied', status: 200, response: ephemeral('You are not authorized to act on job approvals.') } }];\n    if (i.type === 2) {\n      const opts = Object.fromEntries(((i.data && i.data.options) || []).map((o) => [o.name, o.value]));\n      if (i.data.name === 'addjob' && /^https:\\/\\//.test(opts.url || '')) {\n        const now = new Date().toISOString();\n        const raw_postings = [{\n          kind: 'raw_posting', source_id: 'manual', external_id: '', url: opts.url,\n          raw_payload: JSON.stringify({ source_id: 'manual', url: opts.url, title: String(opts.title || opts.notes || opts.url).slice(0, 200), description: String(opts.notes || '') }), fetched_at: now,\n        }];\n        return [{ json: { route: 'command', status: 200, response: ephemeral(`Queued ${opts.url} for evaluation.`), raw_postings } }];\n      }\n      return [{ json: { route: 'denied', status: 200, response: ephemeral(`Command /${i.data.name} is not available yet.`) } }];\n    }\n    if (i.type === 3) {\n      const parsed = parseCustomId(i.data && i.data.custom_id);\n      if (!parsed) return [{ json: { route: 'denied', status: 200, response: ephemeral('Unknown action.') } }];\n      return [{ json: { route: 'component', parsed, user_id: String(user.id), approvers } }];\n    }\n    return [{ json: { route: 'denied', status: 200, response: ephemeral('Unsupported interaction.') } }];"
+      },
+      "id": "4ce8e807-a5e6-87f2-13a0-c652671b7d55",
+      "name": "Verify & parse",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "component",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "component"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "command",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "command"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "c5256e65-fc66-ffff-d927-ffae3d664da0",
+      "name": "Route",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.response) }}",
+        "options": {
+          "responseCode": "={{ $json.status || 200 }}"
+        }
+      },
+      "id": "56fb2324-93e5-c56c-3925-2dcfc0c475dd",
+      "name": "Respond (simple)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.response) }}",
+        "options": {
+          "responseCode": "={{ $json.status || 200 }}"
+        }
+      },
+      "id": "b14c595d-4e56-d42f-c4f2-a2e7d042e96a",
+      "name": "Respond (command)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "30-normalize-dedupe"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "9822756c-8b3e-26b8-4a69-372248655521",
+      "name": "Queue manual job",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1680,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "approvals"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "approval_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.parsed.approval_id }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "4f88c3db-cbe4-5f3d-bd73-f3539fcb37bd",
+      "name": "Get approval",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1920,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "proposals"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "proposal_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.proposal_id }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "1c1df03c-9d36-d8a7-3c2b-0a2919e7241f",
+      "name": "Get proposal",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2160,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $json.proposal_text_path || '/nonexistent' }}",
+        "options": {}
+      },
+      "id": "d4ada30d-4ece-74fc-cfbf-2d87733bba83",
+      "name": "Read proposal text",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        2400,
+        0
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "options": {}
+      },
+      "id": "da3b04f4-c1cf-2118-d852-45799dee59bd",
+      "name": "Extract text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        2640,
+        0
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared discord-verify\n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- BEGIN SHARED discord-verify ----\nconst __dcrypto = require('crypto');\nconst ED25519_SPKI_PREFIX = '302a300506032b6570032100';\n\n/**\n * @param {string} publicKeyHex Discord application public key (hex, 32 bytes)\n * @param {string} signatureHex X-Signature-Ed25519 header\n * @param {string} timestamp    X-Signature-Timestamp header\n * @param {string|Buffer} rawBody exact request body bytes\n * @param {number} [nowSec]     for tests; rejects timestamps older/newer than 5 min\n */\nfunction verifyDiscordSignature(publicKeyHex, signatureHex, timestamp, rawBody, nowSec) {\n  try {\n    if (!publicKeyHex || !signatureHex || !timestamp) return false;\n    const now = typeof nowSec === 'number' ? nowSec : Math.floor(Date.now() / 1000);\n    if (Math.abs(now - Number(timestamp)) > 300) return false;\n    const key = __dcrypto.createPublicKey({\n      key: Buffer.from(ED25519_SPKI_PREFIX + publicKeyHex, 'hex'),\n      format: 'der',\n      type: 'spki',\n    });\n    const msg = Buffer.concat([Buffer.from(String(timestamp)), Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(String(rawBody))]);\n    return __dcrypto.verify(null, msg, key, Buffer.from(signatureHex, 'hex'));\n  } catch (e) {\n    return false;\n  }\n}\n\nconst ACTIONS = ['submit', 'confirm_submit', 'open_link', 'mark_applied', 'reject', 'snooze', 'regenerate', 'retry'];\n\nfunction buildCustomId(action, approvalId, nonce) {\n  if (!ACTIONS.includes(action)) throw new Error(`unknown action ${action}`);\n  const id = `act:${action}:${approvalId}:${nonce}`;\n  if (id.length > 100) throw new Error('custom_id exceeds 100 chars');\n  return id;\n}\n\nfunction parseCustomId(customId) {\n  const m = /^act:([a-z_]+):([A-Za-z0-9-]+):([A-Za-z0-9]+)$/.exec(String(customId || ''));\n  if (!m || !ACTIONS.includes(m[1])) return null;\n  return { action: m[1], approval_id: m[2], nonce: m[3] };\n}\n\n/** Returns an error string, or '' when the approval may be acted on. */\nfunction checkApproval(approval, parsed, userId, approverIds, nowIso) {\n  if (!approverIds.includes(String(userId))) return 'not_authorized';\n  if (!approval) return 'unknown_approval';\n  if (approval.nonce !== parsed.nonce) return 'stale_nonce';\n  if (parsed.action === 'retry') {\n    if (approval.status !== 'failed') return `bad_status:${approval.status}`;\n  } else if (approval.status !== 'pending') {\n    return `bad_status:${approval.status}`;\n  }\n  if (approval.expires_at && new Date(approval.expires_at) < new Date(nowIso || Date.now())) return 'expired';\n  return '';\n}\n// ---- END SHARED discord-verify ----\n\n// ---- node logic ----\n    const crypto = require('crypto');\n    const v = $('Verify & parse').first().json;\n    const approval = $('Get approval').all().map((i) => i.json).find((a) => a.approval_id === v.parsed.approval_id) || null;\n    const proposal = $('Get proposal').all().map((i) => i.json).find((p) => p.proposal_id) || {};\n    const proposalText = String(($input.first() && $input.first().json.data) || '');\n    const now = new Date().toISOString();\n    const ephemeral = (content, components) => ({ type: 4, data: { content, flags: 64, components: components || [], allowed_mentions: { parse: [] } } });\n    const update = (content) => ({ type: 7, data: { content, components: [], allowed_mentions: { parse: [] } } });\n    const err = checkApproval(approval, v.parsed, v.user_id, v.approvers, now);\n    if (err) return [{ json: { response: ephemeral(`Cannot act on this item: ${err}.`), next: 'none', approval_update: null, posting_update: null } }];\n    const keep = { status: approval.status, action: approval.action, nonce: approval.nonce, decided_by: approval.decided_by, decided_at: approval.decided_at || null, snooze_until: approval.snooze_until || null };\n    const decided = (status, action) => ({ ...keep, status, action, nonce: crypto.randomBytes(9).toString('hex'), decided_by: v.user_id, decided_at: now });\n    const who = `<@${v.user_id}>`;\n    switch (v.parsed.action) {\n      case 'submit': {\n        const bid = proposal.bid_amount ? `\\n**Bid:** ${proposal.bid_amount} ${proposal.bid_currency}${proposal.bid_period_days ? ` · ${proposal.bid_period_days} days` : ''}` : '';\n        const preview = `**This exact proposal will be submitted:**${bid}\\n>>> ${proposalText.slice(0, 1600) || '(proposal file not found)'}`;\n        const confirm = [{ type: 1, components: [{ type: 2, style: 4, label: 'Confirm submit', custom_id: buildCustomId('confirm_submit', approval.approval_id, approval.nonce) }] }];\n        return [{ json: { response: ephemeral(preview, proposalText ? confirm : []), next: 'none', approval_update: null, posting_update: null } }];\n      }\n      case 'confirm_submit':\n        return [{ json: { response: update(`:hourglass: Submitting — approved by ${who}.`), next: 'execute', approval_update: decided('approved', 'submit'), posting_update: { status: 'approved', status_reason: '', updated_at: now } } }];\n      case 'retry':\n        return [{ json: { response: ephemeral(':repeat: Retrying submission.'), next: 'execute', approval_update: decided('approved', 'submit'), posting_update: { status: 'approved', status_reason: 'retry', updated_at: now } } }];\n      case 'mark_applied':\n        return [{ json: { response: update(`:white_check_mark: Marked as applied by ${who}.`), next: 'none', approval_update: decided('executed', 'open_link'), posting_update: { status: 'applied_manually', status_reason: '', updated_at: now } } }];\n      case 'reject':\n        return [{ json: { response: update(`:x: Rejected by ${who}.`), next: 'none', approval_update: decided('rejected', 'reject'), posting_update: { status: 'rejected', status_reason: `rejected_by:${v.user_id}`, updated_at: now } } }];\n      case 'snooze':\n        return [{ json: { response: update(`:zzz: Snoozed for 24 h by ${who}.`), next: 'none', approval_update: { ...keep, action: 'snooze', snooze_until: new Date(Date.now() + 86400000).toISOString() }, posting_update: null } }];\n      case 'regenerate':\n        return [{ json: { response: update(`:arrows_counterclockwise: Regenerating — requested by ${who}.`), next: 'regenerate', approval_update: decided('expired', 'regenerate'), posting_update: { status: 'evaluating', status_reason: 'regenerate', updated_at: now } } }];\n      default:\n        return [{ json: { response: ephemeral('Unsupported action.'), next: 'none', approval_update: null, posting_update: null } }];\n    }"
+      },
+      "id": "f02e3bdd-c86f-a600-db3e-b2edb25a8e24",
+      "name": "Decide action",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.response) }}",
+        "options": {
+          "responseCode": "={{ $json.status || 200 }}"
+        }
+      },
+      "id": "681f4ba3-1781-389c-7dde-4d5736b34387",
+      "name": "Respond (component)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        3120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ !!($('Decide action').first().json.approval_update) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "92f66c37-7b4c-e8b3-875d-9ab7fc4d3bb1",
+      "name": "Approval change?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        3360,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "approvals"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "approval_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Verify & parse').first().json.parsed.approval_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "={{ $('Decide action').first().json.approval_update.status }}",
+            "action": "={{ $('Decide action').first().json.approval_update.action }}",
+            "nonce": "={{ $('Decide action').first().json.approval_update.nonce }}",
+            "decided_by": "={{ $('Decide action').first().json.approval_update.decided_by }}",
+            "decided_at": "={{ $('Decide action').first().json.approval_update.decided_at }}",
+            "snooze_until": "={{ $('Decide action').first().json.approval_update.snooze_until }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "nonce",
+              "displayName": "nonce",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decided_by",
+              "displayName": "decided_by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decided_at",
+              "displayName": "decided_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "snooze_until",
+              "displayName": "snooze_until",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": true,
+          "convertFieldsToString": false
+        }
+      },
+      "id": "75e2a042-434b-739b-91e2-e774e6a554b8",
+      "name": "Update approval",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3600,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ !!($('Decide action').first().json.posting_update) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "41488477-0bbf-54a2-8a14-8fd24fbbb03c",
+      "name": "Posting change?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        3840,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "postings"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "posting_key",
+              "condition": "eq",
+              "keyValue": "={{ $('Get approval').first().json.posting_key }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "={{ $('Decide action').first().json.posting_update.status }}",
+            "status_reason": "={{ $('Decide action').first().json.posting_update.status_reason }}",
+            "updated_at": "={{ $('Decide action').first().json.posting_update.updated_at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status_reason",
+              "displayName": "status_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": true,
+          "convertFieldsToString": false
+        }
+      },
+      "id": "e3fc93c9-dd76-c181-85c9-1f7a2e42268d",
+      "name": "Update posting",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4080,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Decide action').first().json.next }}",
+                    "rightValue": "execute",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "execute"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Decide action').first().json.next }}",
+                    "rightValue": "regenerate",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "regenerate"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7b9f2eeb-329e-226d-e33e-56dc425616c7",
+      "name": "Next step",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        4320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n    return [{ json: { approval_id: $('Verify & parse').first().json.parsed.approval_id } }];"
+      },
+      "id": "cd7e2f83-f1df-6579-10b8-6b33f7c95a7e",
+      "name": "Execute input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4560,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "60-execute-action"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "a8b07111-a3d9-47d7-ffe6-722935ce33a4",
+      "name": "Execute action",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        4800,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n    return [{ json: { posting_key: $('Get approval').first().json.posting_key, regenerate: true } }];"
+      },
+      "id": "25343c8d-b3d2-1eea-119f-9512bf87c6ee",
+      "name": "Regenerate input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5040,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "40-evaluate-generate"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "2b2e9ad1-5d0e-f059-89fd-356539dffb27",
+      "name": "Regenerate package",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        5280,
+        400
+      ]
+    }
+  ],
+  "connections": {
+    "Discord webhook": {
+      "main": [
+        [
+          {
+            "node": "Capture raw body",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Capture raw body": {
+      "main": [
+        [
+          {
+            "node": "Get settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get settings": {
+      "main": [
+        [
+          {
+            "node": "Verify & parse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify & parse": {
+      "main": [
+        [
+          {
+            "node": "Route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route": {
+      "main": [
+        [
+          {
+            "node": "Get approval",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond (command)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond (simple)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond (command)": {
+      "main": [
+        [
+          {
+            "node": "Queue manual job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get approval": {
+      "main": [
+        [
+          {
+            "node": "Get proposal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get proposal": {
+      "main": [
+        [
+          {
+            "node": "Read proposal text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read proposal text": {
+      "main": [
+        [
+          {
+            "node": "Extract text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract text": {
+      "main": [
+        [
+          {
+            "node": "Decide action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide action": {
+      "main": [
+        [
+          {
+            "node": "Respond (component)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond (component)": {
+      "main": [
+        [
+          {
+            "node": "Approval change?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approval change?": {
+      "main": [
+        [
+          {
+            "node": "Update approval",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Posting change?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update approval": {
+      "main": [
+        [
+          {
+            "node": "Posting change?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Posting change?": {
+      "main": [
+        [
+          {
+            "node": "Update posting",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Next step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update posting": {
+      "main": [
+        [
+          {
+            "node": "Next step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Next step": {
+      "main": [
+        [
+          {
+            "node": "Execute input",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Regenerate input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute input": {
+      "main": [
+        [
+          {
+            "node": "Execute action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Regenerate input": {
+      "main": [
+        [
+          {
+            "node": "Regenerate package",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "generatedBy": "scripts/build-workflows.mjs"
+  }
+}

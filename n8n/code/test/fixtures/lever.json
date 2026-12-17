@@ -1,0 +1,15 @@
+[
+  {
+    "id": "a1b2c3d4-0000-1111-2222-333344445555",
+    "text": "Low-Code Solutions Consultant",
+    "categories": { "location": "Bengaluru", "commitment": "Contract", "team": "Delivery" },
+    "createdAt": 1765800000000,
+    "hostedUrl": "https://jobs.lever.co/exampleco/a1b2c3d4-0000-1111-2222-333344445555",
+    "applyUrl": "https://jobs.lever.co/exampleco/a1b2c3d4-0000-1111-2222-333344445555/apply",
+    "descriptionPlain": "Design workflow automation and dashboards for clients.",
+    "lists": [ { "text": "Requirements", "content": "<li>Workflow design</li><li>Reporting</li>" } ],
+    "additionalPlain": "Hybrid, 2 days in office.",
+    "workplaceType": "hybrid",
+    "salaryRange": { "min": 1800000, "max": 2400000, "currency": "INR", "interval": "per-year-salary" }
+  }
+]

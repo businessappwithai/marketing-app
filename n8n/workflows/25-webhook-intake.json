@@ -1,0 +1,128 @@
+{
+  "name": "25 Webhook · Intake",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "intake",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "c99f9987-0f00-0d53-8cfc-220f22b08599",
+      "name": "Intake webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "intake",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Intake Webhook (Header Auth)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n    const body = $input.first().json.body || {};\n    const jobs = Array.isArray(body.jobs) ? body.jobs.slice(0, 50) : [];\n    const sourceId = String(body.source_id || 'manual').replace(/[^a-z0-9_-]/gi, '').slice(0, 40) || 'manual';\n    const now = new Date().toISOString();\n    const valid = jobs.filter((j) => j && typeof j.title === 'string' && typeof j.url === 'string' && /^https:\\/\\//.test(j.url));\n    const raw = valid.map((j) => ({\n      kind: 'raw_posting', source_id: sourceId, external_id: String(j.external_id || ''), url: j.url,\n      raw_payload: JSON.stringify({ source_id: sourceId, external_id: j.external_id || '', url: j.url, title: j.title.slice(0, 300), company: String(j.company || '').slice(0, 200), location: String(j.location || '').slice(0, 200), budget_text: String(j.budget_text || ''), description: String(j.description || '').slice(0, 20000) }),\n      fetched_at: now,\n    }));\n    return [{ json: { status: raw.length ? 202 : 400, response: { accepted: raw.length, rejected: jobs.length - raw.length }, raw_postings: raw } }];"
+      },
+      "id": "3b133985-aeb5-5f8c-2422-2549c79d9598",
+      "name": "Validate intake",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.response) }}",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      },
+      "id": "a6b55c22-b4c2-2244-ff53-be86130a8389",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "30-normalize-dedupe"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "0d1c90fd-cf7f-4aa3-be8a-079d64106648",
+      "name": "Normalize & dedupe",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        720,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Intake webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate intake",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate intake": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond": {
+      "main": [
+        [
+          {
+            "node": "Normalize & dedupe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "generatedBy": "scripts/build-workflows.mjs"
+  }
+}

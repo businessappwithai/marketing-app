@@ -1,0 +1,38 @@
+{
+	email {$ACME_EMAIL}
+}
+
+{$N8N_HOST} {
+	encode gzip
+
+	# Public: webhooks only (Discord interactions, intake, company careers webhooks)
+	@webhooks path /webhook/* /webhook-test/*
+	handle @webhooks {
+		reverse_proxy n8n:5678
+	}
+
+	# Health check (no auth, no data)
+	handle /healthz {
+		reverse_proxy n8n:5678
+	}
+
+	# Everything else (editor, REST, public API): IP allowlist + basic auth
+	@blocked not remote_ip {$N8N_ALLOWED_EDITOR_IPS}
+	handle @blocked {
+		respond "Forbidden" 403
+	}
+
+	handle {
+		basic_auth {
+			{$N8N_EDITOR_BASIC_AUTH_USER} {$N8N_EDITOR_BASIC_AUTH_HASH}
+		}
+		reverse_proxy n8n:5678
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+}

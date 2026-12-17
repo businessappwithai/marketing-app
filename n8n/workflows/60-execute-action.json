@@ -1,0 +1,894 @@
+{
+  "name": "60 Execute approved action",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "01d044cc-25cb-5a29-f282-8a17bb755aa6",
+      "name": "When called",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "settings"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "id": "8e823902-9f98-5ac3-b06e-9fbc83085411",
+      "name": "Get settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "approvals"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "approval_id",
+              "condition": "eq",
+              "keyValue": "={{ $('When called').first().json.approval_id }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "b2b4d6dc-107a-f709-6303-9a459515c277",
+      "name": "Get approval",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "postings"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "posting_key",
+              "condition": "eq",
+              "keyValue": "={{ $('Get approval').first().json.posting_key }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "39e35a40-a3c3-31bc-4385-9ca59a1748b9",
+      "name": "Get posting",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "sources"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "source_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Get posting').first().json.source_id }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "315de578-57c2-6886-36cd-b9dc9f097739",
+      "name": "Get source",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "proposals"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "proposal_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Get approval').first().json.proposal_id }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "d9424e09-9c5b-d089-74f9-f9cbbcb59efd",
+      "name": "Get proposal",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "actions_log"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "approval_id",
+              "condition": "eq",
+              "keyValue": "={{ $('When called').first().json.approval_id }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "091c3686-1a7f-efaf-54b5-699a8ce1acd0",
+      "name": "Get prior actions",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $('Get proposal').first().json.proposal_text_path || '/nonexistent' }}",
+        "options": {}
+      },
+      "id": "7ea47d98-682a-fabc-69c7-e4543a815e99",
+      "name": "Read proposal text",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1680,
+        0
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "options": {}
+      },
+      "id": "a6d03989-3d00-b61d-a8d2-cc70992f7b2c",
+      "name": "Extract text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        1920,
+        0
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared hash\n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- BEGIN SHARED hash ----\nconst __crypto = require('crypto');\n\nfunction sha256(s) {\n  return __crypto.createHash('sha256').update(String(s), 'utf8').digest('hex');\n}\n\nconst NOISE_WORDS = new Set(['remote', 'urgent', 'urgently', 'hiring', 'immediate', 'joiner', 'wfh', 'fully', 'job', 'opening']);\n\nfunction norm(s) {\n  return String(s || '')\n    .normalize('NFKD')\n    .replace(/[\\u0300-\\u036f]/g, '')\n    .toLowerCase()\n    .replace(/[^a-z0-9]+/g, ' ')\n    .split(' ')\n    .filter((w) => w && !NOISE_WORDS.has(w))\n    .join(' ')\n    .trim();\n}\n\nfunction postingKey(sourceId, externalId) {\n  if (!sourceId || !externalId) throw new Error('postingKey requires sourceId and externalId');\n  return sha256(`${sourceId}|${externalId}`);\n}\n\nfunction contentHash(title, company, location) {\n  return sha256(`${norm(title)}|${norm(company)}|${norm(location)}`);\n}\n// ---- END SHARED hash ----\n\n// ---- node logic ----\n    const S = Object.fromEntries($('Get settings').all().map((i) => [i.json.setting_key, String(i.json.value ?? '')]));\n    const approval = $('Get approval').first().json;\n    const posting = $('Get posting').first().json;\n    const source = $('Get source').first().json;\n    const proposal = $('Get proposal').first().json;\n    const text = String(($input.first() && $input.first().json.data) || '');\n    const prior = $('Get prior actions').all().map((i) => i.json).filter((a) => a.action_id);\n    const block = (reason) => [{ json: { route: 'blocked', reason } }];\n    // Defence in depth: never trust the caller.\n    if (!approval.approval_id) return block('approval_not_found');\n    if (approval.status !== 'approved' || approval.action !== 'submit') return block(`approval_status:${approval.status}/${approval.action}`);\n    if (approval.expires_at && new Date(approval.expires_at) < new Date()) return block('approval_expired');\n    if (!String(S.discord_approver_ids || '').split(',').map((x) => x.trim()).includes(String(approval.decided_by))) return block('approver_not_allowlisted');\n    if (source.tier !== 'full_api' || !(source.allow_submit === true || source.allow_submit === 'true')) return block('source_submit_not_allowed');\n    if (prior.some((a) => a.result === 'success' && !a.dry_run)) return block('already_executed');\n    if (!text || proposal.posting_key !== posting.posting_key) return block('proposal_missing_or_mismatched');\n\n    let request = null;\n    if (source.source_id === 'freelancer') {\n      if (!proposal.bid_amount || !proposal.bid_period_days) return block('bid_amount_or_period_missing');\n      request = {\n        endpoint: 'https://www.freelancer.com/api/projects/0.1/bids/',\n        body: {\n          project_id: Number(posting.external_id), bidder_id: Number(S.freelancer_bidder_id), amount: Number(proposal.bid_amount),\n          period: Number(proposal.bid_period_days), milestone_percentage: 100, description: text.slice(0, 1500),\n        },\n      };\n    } else {\n      // Upwork / Fiverr submission is added once API access and scopes are approved (Phase 3/4).\n      return block(`submit_not_implemented:${source.source_id}`);\n    }\n    const dry = String(S.dry_run_submissions || 'true') !== 'false';\n    return [{ json: { route: dry ? 'dry_run' : source.source_id, request, request_hash: sha256(JSON.stringify(request.body)) } }];"
+      },
+      "id": "7a1e4123-7e5e-a3f9-84e1-5b9f9398b866",
+      "name": "Guard",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "freelancer",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "freelancer"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "dry_run",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "dry_run"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "blocked",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "blocked"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6feda41b-c4f8-ab5d-1b0d-1e8b17e779c8",
+      "name": "Route",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        2400,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.request.endpoint }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "AppWithAI-JobPipeline/0.1 (+self-hosted n8n)"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.request.body) }}"
+      },
+      "id": "c6de884e-24b4-90f5-fe6e-2d27b0a6c3ff",
+      "name": "Freelancer: create bid",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        0
+      ],
+      "retryOnFail": false,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "oAuth2Api": {
+          "id": "",
+          "name": "Freelancer.com OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// @shared \n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- node logic ----\n    const g = $('Guard').first().json;\n    const a = $('Get approval').first().json;\n    const p = $('Get posting').first().json;\n    const res = $input.first().json;\n    const now = new Date().toISOString();\n    let result;\n    let code = 0;\n    let error = '';\n    let dry = false;\n    if (g.route === 'blocked') {\n      result = 'failure';\n      error = g.reason;\n    } else if (g.route === 'dry_run') {\n      result = 'success';\n      dry = true;\n    } else {\n      code = Number(res.statusCode || 0);\n      result = code >= 200 && code < 300 ? 'success' : 'failure';\n      error = result === 'success' ? '' : JSON.stringify(res.body || res.error || {}).slice(0, 500);\n    }\n    const ok = result === 'success';\n    return [{\n      json: {\n        log: { action_id: `${a.approval_id}:${Date.now()}`, approval_id: a.approval_id, posting_key: p.posting_key, source_id: p.source_id, endpoint: g.request ? g.request.endpoint : '', request_hash: g.request_hash || '', response_code: code, result, error, dry_run: dry, executed_at: now },\n        approval_update: { status: ok && !dry ? 'executed' : ok ? 'approved' : 'failed' },\n        posting_update: { status: ok && !dry ? 'submitted' : p.status, status_reason: dry ? 'dry_run' : error.slice(0, 300), updated_at: now },\n        discord: {\n          content: `${ok ? (dry ? ':test_tube: DRY RUN' : ':rocket: Submitted') : ':x: Submission failed'} — **${p.title}** (${p.source_id})${error ? `\\nReason: ${error.slice(0, 300)}` : ''}\\n<${p.url}>`,\n          components: ok ? [] : [{ type: 1, components: [{ type: 2, style: 1, label: 'Retry', custom_id: `act:retry:${a.approval_id}:${a.nonce}` }] }],\n          allowed_mentions: { parse: [] },\n        },\n      },\n    }];"
+      },
+      "id": "6e33a362-639c-4c7e-6c29-c64595d0ef67",
+      "name": "Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "actions_log"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action_id": "={{ $('Result').first().json.log.action_id }}",
+            "approval_id": "={{ $('Result').first().json.log.approval_id }}",
+            "posting_key": "={{ $('Result').first().json.log.posting_key }}",
+            "source_id": "={{ $('Result').first().json.log.source_id }}",
+            "endpoint": "={{ $('Result').first().json.log.endpoint }}",
+            "request_hash": "={{ $('Result').first().json.log.request_hash }}",
+            "response_code": "={{ $('Result').first().json.log.response_code }}",
+            "result": "={{ $('Result').first().json.log.result }}",
+            "error": "={{ $('Result').first().json.log.error }}",
+            "dry_run": "={{ $('Result').first().json.log.dry_run }}",
+            "executed_at": "={{ $('Result').first().json.log.executed_at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "action_id",
+              "displayName": "action_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "approval_id",
+              "displayName": "approval_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "posting_key",
+              "displayName": "posting_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source_id",
+              "displayName": "source_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "endpoint",
+              "displayName": "endpoint",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "request_hash",
+              "displayName": "request_hash",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "response_code",
+              "displayName": "response_code",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "result",
+              "displayName": "result",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error",
+              "displayName": "error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dry_run",
+              "displayName": "dry_run",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "executed_at",
+              "displayName": "executed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": true,
+          "convertFieldsToString": false
+        }
+      },
+      "id": "d6b9b0d3-3943-1e4c-5984-10c67eeab21d",
+      "name": "Log action",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "approvals"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "approval_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Get approval').first().json.approval_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "={{ $('Result').first().json.approval_update.status }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": true,
+          "convertFieldsToString": false
+        }
+      },
+      "id": "deb86c3c-faa9-fa7c-4aa0-553288aff808",
+      "name": "Update approval",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3360,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "postings"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "posting_key",
+              "condition": "eq",
+              "keyValue": "={{ $('Get posting').first().json.posting_key }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "={{ $('Result').first().json.posting_update.status }}",
+            "status_reason": "={{ $('Result').first().json.posting_update.status_reason }}",
+            "updated_at": "={{ $('Result').first().json.posting_update.updated_at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status_reason",
+              "displayName": "status_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": true,
+          "convertFieldsToString": false
+        }
+      },
+      "id": "9507adf5-6b76-9644-5db1-fc4ef1dae750",
+      "name": "Update posting",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3600,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://discord.com/api/v10/channels/{{ $('Get settings').all().find((i) => i.json.setting_key === 'discord_channel_actions')?.json.value }}/messages",
+        "options": {
+          "timeout": 30000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "AppWithAI-JobPipeline/0.1 (+self-hosted n8n)"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Result').first().json.discord) }}"
+      },
+      "id": "ea82beb9-1b34-cc38-925e-3d6b88ec92fb",
+      "name": "Post to #job-actions",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3840,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Discord Bot (Authorization: Bot …)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When called": {
+      "main": [
+        [
+          {
+            "node": "Get settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get settings": {
+      "main": [
+        [
+          {
+            "node": "Get approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get approval": {
+      "main": [
+        [
+          {
+            "node": "Get posting",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get posting": {
+      "main": [
+        [
+          {
+            "node": "Get source",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get source": {
+      "main": [
+        [
+          {
+            "node": "Get proposal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get proposal": {
+      "main": [
+        [
+          {
+            "node": "Get prior actions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get prior actions": {
+      "main": [
+        [
+          {
+            "node": "Read proposal text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read proposal text": {
+      "main": [
+        [
+          {
+            "node": "Extract text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract text": {
+      "main": [
+        [
+          {
+            "node": "Guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guard": {
+      "main": [
+        [
+          {
+            "node": "Route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route": {
+      "main": [
+        [
+          {
+            "node": "Freelancer: create bid",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Freelancer: create bid": {
+      "main": [
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Result": {
+      "main": [
+        [
+          {
+            "node": "Log action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log action": {
+      "main": [
+        [
+          {
+            "node": "Update approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update approval": {
+      "main": [
+        [
+          {
+            "node": "Update posting",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update posting": {
+      "main": [
+        [
+          {
+            "node": "Post to #job-actions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "generatedBy": "scripts/build-workflows.mjs"
+  }
+}

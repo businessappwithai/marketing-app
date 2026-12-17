@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "posting.schema.json",
+  "title": "Canonical posting sent to OpenClaw (subset of the postings Data Table row)",
+  "type": "object",
+  "required": ["posting_key", "source_id", "url", "title", "description"],
+  "properties": {
+    "posting_key": { "type": "string" },
+    "source_id": { "type": "string" },
+    "url": { "type": "string" },
+    "title": { "type": "string" },
+    "company": { "type": "string" },
+    "location": { "type": "string" },
+    "remote_type": { "type": "string", "enum": ["remote", "hybrid", "onsite", "unknown"] },
+    "employment_type": { "type": "string", "enum": ["full_time", "part_time", "contract", "freelance_fixed", "freelance_hourly", "internship", "unknown"] },
+    "budget_min": { "type": ["number", "null"] },
+    "budget_max": { "type": ["number", "null"] },
+    "currency": { "type": "string" },
+    "rate_type": { "type": "string", "enum": ["fixed", "hourly", "annual", "monthly", "unknown"] },
+    "skills": { "type": "string" },
+    "description": { "type": "string", "maxLength": 20000 },
+    "attribution": { "type": "string" },
+    "posted_at": { "type": "string" }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "jobs": [
+    {
+      "id": 4001234,
+      "title": "Business Applications Developer (Remote)",
+      "updated_at": "2026-12-10T12:00:00-05:00",
+      "first_published": "2026-12-09T09:00:00-05:00",
+      "location": { "name": "Remote - US" },
+      "absolute_url": "https://boards.greenhouse.io/exampleco/jobs/4001234?gh_src=abc&utm_medium=email",
+      "content": "&lt;p&gt;Own our internal &lt;strong&gt;ERP&lt;/strong&gt; and reporting dashboards.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Role-based access&lt;/li&gt;&lt;/ul&gt;"
+    }
+  ],
+  "meta": { "total": 1 }
+}

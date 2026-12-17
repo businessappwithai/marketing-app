@@ -1,0 +1,44 @@
+source_id,name,category,tier,mechanism,adapter_workflow,adapter_workflow_id,enabled,allow_submit,poll_minutes,phase,notes
+upwork,Upwork,freelance,full_api,api,13-adapter-upwork,,false,false,30,3,API key reviewed by Upwork; alerts via mailbox until approved
+freelancer,Freelancer.com,freelance,full_api,api,14-adapter-freelancer,,false,false,20,2,Bids require Discord approval
+fiverr,Fiverr,freelance,full_api,api,15-adapter-fiverr,,false,false,60,4,Scopes granted by Fiverr only
+guru,Guru,freelance,alert,email,20-email-ingest,,false,false,0,1,Saved-search emails
+peopleperhour,PeoplePerHour,freelance,alert,email,20-email-ingest,,false,false,0,1,No public API; emails only
+contra,Contra,freelance,alert,email,20-email-ingest,,false,false,0,4,Notifications or /addjob
+toptal,Toptal,freelance,alert,email,20-email-ingest,,false,false,0,4,Accepted talent account; forwarded emails
+truelancer,Truelancer,freelance,alert,email,20-email-ingest,,false,false,0,4,
+flexingit,Flexing It,freelance,alert,email,20-email-ingest,,false,false,0,4,Consulting projects
+topcoder,Topcoder,freelance,alert,email,20-email-ingest,,false,false,0,4,Permitted challenge feed if available
+99designs,99designs,freelance,alert,email,20-email-ingest,,false,false,0,4,Mostly design-only; prefilter excludes
+workana,Workana,freelance,alert,email,20-email-ingest,,false,false,0,4,
+malt,Malt,freelance,alert,email,20-email-ingest,,false,false,0,4,Project invitations
+twine,Twine,freelance,alert,email,20-email-ingest,,false,false,0,4,
+bark,Bark,freelance,alert,email,20-email-ingest,,false,false,0,4,Lead emails
+himalayas,Himalayas,remote_board,discovery,api,10-adapter-himalayas,,false,false,60,1,Reference adapter; also MCP for OpenClaw
+jobicy,Jobicy,remote_board,discovery,api,16-adapter-feeds,,false,false,60,1,Also MCP for OpenClaw
+remoteok,Remote OK,remote_board,discovery,json_feed,16-adapter-feeds,,false,false,60,1,Attribution + link back required
+remotive,Remotive,remote_board,discovery,api,16-adapter-feeds,,false,false,360,1,24h delay; attribution + link back required
+weworkremotely,We Work Remotely,remote_board,discovery,rss,16-adapter-feeds,,false,false,60,1,Official RSS
+linkedin,LinkedIn Jobs,portal,alert,email,20-email-ingest,,false,false,0,1,Partner API only if already approved
+indeed,Indeed,portal,alert,email,20-email-ingest,,false,false,0,3,Partner API only if approved
+naukri,Naukri,portal,alert,email,20-email-ingest,,false,false,0,1,Commercial key via account manager optional
+foundit,Foundit,portal,alert,email,20-email-ingest,,false,false,0,4,
+glassdoor,Glassdoor,portal,alert,email,20-email-ingest,,false,false,0,3,
+wellfound,Wellfound,portal,alert,email,20-email-ingest,,false,false,0,4,
+internshala,Internshala,portal,alert,email,20-email-ingest,,false,false,0,4,No public API; no scrapers
+cutshort,Cutshort,portal,alert,email,20-email-ingest,,false,false,0,4,
+instahyre,Instahyre,portal,alert,email,20-email-ingest,,false,false,0,4,Invitation emails
+hirist,Hirist,portal,alert,email,20-email-ingest,,false,false,0,4,
+iimjobs,iimjobs,portal,alert,email,20-email-ingest,,false,false,0,4,
+shine,Shine,portal,alert,email,20-email-ingest,,false,false,0,4,
+timesjobs,TimesJobs,portal,alert,email,20-email-ingest,,false,false,0,4,
+flexjobs,FlexJobs,portal,alert,email,20-email-ingest,,false,false,0,4,Subscription alerts
+dice,Dice,portal,alert,email,20-email-ingest,,false,false,0,4,
+ziprecruiter,ZipRecruiter,portal,alert,email,20-email-ingest,,false,false,0,4,
+greenhouse,Greenhouse boards,company_board,discovery,api,11-adapter-greenhouse,,false,false,120,1,Curated boards in company_boards
+lever,Lever boards,company_board,discovery,api,12-adapter-lever,,false,false,120,1,Curated boards in company_boards
+ashby,Ashby boards,company_board,discovery,api,21-adapter-ashby,,false,false,240,4,Curated companies only (Ashby terms)
+workable,Workable boards,company_board,discovery,api,22-adapter-workable,,false,false,240,4,
+company_rss,Company RSS/Atom,company_board,discovery,rss,23-adapter-company-rss,,false,false,120,4,
+company_webhook,Company careers webhook,company_board,discovery,webhook,24-webhook-company-careers,,false,false,0,4,HMAC signed
+manual,Manual intake,manual,alert,webhook,25-webhook-intake,,true,false,0,1,/addjob and OpenClaw MCP results
