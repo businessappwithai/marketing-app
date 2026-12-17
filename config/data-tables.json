@@ -1,14 +1,26 @@
 {
-  "$comment": "Data Table definitions. Mirrors docs/architecture/03-data-model.md. Used by scripts/bootstrap-data-tables.mjs. Types: string | number | boolean | date.",
+  "$comment": "Data Table definitions. Mirrors docs/architecture/03-data-model.md. Used by scripts/n8n-sync.mjs. Types: string | number | boolean | date.",
   "tables": [
     {
       "name": "sources",
       "key": "source_id",
       "seed": "seed/sources.csv",
       "columns": {
-        "source_id": "string", "name": "string", "category": "string", "tier": "string", "mechanism": "string",
-        "adapter_workflow": "string", "adapter_workflow_id": "string", "enabled": "boolean", "allow_submit": "boolean", "poll_minutes": "number",
-        "last_cursor": "string", "last_success_at": "date", "error_count": "number", "phase": "number", "notes": "string"
+        "source_id": "string",
+        "name": "string",
+        "category": "string",
+        "tier": "string",
+        "mechanism": "string",
+        "adapter_workflow": "string",
+        "adapter_workflow_id": "string",
+        "enabled": "boolean",
+        "allow_submit": "boolean",
+        "poll_minutes": "number",
+        "last_cursor": "string",
+        "last_success_at": "date",
+        "error_count": "number",
+        "phase": "number",
+        "notes": "string"
       }
     },
     {
@@ -16,44 +28,83 @@
       "key": "board_id",
       "seed": "seed/company_boards.csv",
       "columns": {
-        "board_id": "string", "platform": "string", "identifier": "string", "company_name": "string",
-        "enabled": "boolean", "last_polled_at": "date"
+        "board_id": "string",
+        "platform": "string",
+        "identifier": "string",
+        "company_name": "string",
+        "enabled": "boolean",
+        "last_polled_at": "date"
       }
     },
     {
       "name": "filters",
       "key": "filter_id",
       "seed": "seed/filters.json",
-      "columns": { "filter_id": "string", "kind": "string", "value": "string", "enabled": "boolean" }
+      "columns": {
+        "filter_id": "string",
+        "kind": "string",
+        "value": "string",
+        "enabled": "boolean"
+      }
     },
     {
       "name": "email_routes",
       "key": "route_id",
       "seed": "seed/email_routes.csv",
       "columns": {
-        "route_id": "string", "sender_domain": "string", "subject_regex": "string", "source_id": "string",
-        "parser": "string", "priority": "number"
+        "route_id": "string",
+        "sender_domain": "string",
+        "subject_regex": "string",
+        "source_id": "string",
+        "parser": "string",
+        "priority": "number"
       }
     },
     {
       "name": "postings",
       "key": "posting_key",
       "columns": {
-        "posting_key": "string", "content_hash": "string", "source_id": "string", "board_id": "string",
-        "external_id": "string", "url": "string", "title": "string", "company": "string", "location": "string",
-        "remote_type": "string", "timezone_hint": "string", "employment_type": "string",
-        "budget_min": "number", "budget_max": "number", "currency": "string", "rate_type": "string",
-        "skills": "string", "description_excerpt": "string", "description_path": "string", "attribution": "string",
-        "posted_at": "date", "expires_at": "date", "status": "string", "status_reason": "string",
-        "duplicate_of": "string", "first_seen_at": "date", "updated_at": "date"
+        "posting_key": "string",
+        "content_hash": "string",
+        "source_id": "string",
+        "board_id": "string",
+        "external_id": "string",
+        "url": "string",
+        "title": "string",
+        "company": "string",
+        "location": "string",
+        "remote_type": "string",
+        "timezone_hint": "string",
+        "employment_type": "string",
+        "budget_min": "number",
+        "budget_max": "number",
+        "currency": "string",
+        "rate_type": "string",
+        "skills": "string",
+        "description_excerpt": "string",
+        "description_path": "string",
+        "attribution": "string",
+        "posted_at": "date",
+        "expires_at": "date",
+        "status": "string",
+        "status_reason": "string",
+        "duplicate_of": "string",
+        "first_seen_at": "date",
+        "updated_at": "date"
       }
     },
     {
       "name": "evaluations",
       "key": "posting_key",
       "columns": {
-        "posting_key": "string", "score": "number", "fit_band": "string", "rationale": "string",
-        "appwithai_modules": "string", "risks": "string", "model_version": "string", "prompt_version": "string",
+        "posting_key": "string",
+        "score": "number",
+        "fit_band": "string",
+        "rationale": "string",
+        "appwithai_modules": "string",
+        "risks": "string",
+        "model_version": "string",
+        "prompt_version": "string",
         "evaluated_at": "date"
       }
     },
@@ -61,44 +112,91 @@
       "name": "proposals",
       "key": "proposal_id",
       "columns": {
-        "proposal_id": "string", "posting_key": "string", "version": "number", "summary": "string",
-        "package_path": "string", "mmd_path": "string", "proposal_text_path": "string",
-        "bid_amount": "number", "bid_currency": "string", "bid_period_days": "number", "created_at": "date"
+        "proposal_id": "string",
+        "posting_key": "string",
+        "version": "number",
+        "summary": "string",
+        "package_path": "string",
+        "mmd_path": "string",
+        "proposal_text_path": "string",
+        "bid_amount": "number",
+        "bid_currency": "string",
+        "bid_period_days": "number",
+        "created_at": "date"
       }
     },
     {
       "name": "approvals",
       "key": "approval_id",
       "columns": {
-        "approval_id": "string", "posting_key": "string", "proposal_id": "string", "discord_message_id": "string",
-        "discord_channel_id": "string", "action": "string", "status": "string", "nonce": "string",
-        "decided_by": "string", "decided_at": "date", "expires_at": "date", "snooze_until": "date"
+        "approval_id": "string",
+        "posting_key": "string",
+        "proposal_id": "string",
+        "discord_message_id": "string",
+        "discord_channel_id": "string",
+        "action": "string",
+        "status": "string",
+        "nonce": "string",
+        "decided_by": "string",
+        "decided_at": "date",
+        "expires_at": "date",
+        "snooze_until": "date",
+        "entity_type": "string",
+        "entity_id": "string",
+        "requested_action": "string",
+        "content_hash": "string",
+        "reason": "string",
+        "created_at": "date"
       }
     },
     {
       "name": "actions_log",
       "key": "action_id",
       "columns": {
-        "action_id": "string", "approval_id": "string", "posting_key": "string", "source_id": "string",
-        "endpoint": "string", "request_hash": "string", "response_code": "number", "result": "string",
-        "error": "string", "dry_run": "boolean", "executed_at": "date"
+        "action_id": "string",
+        "approval_id": "string",
+        "posting_key": "string",
+        "source_id": "string",
+        "endpoint": "string",
+        "request_hash": "string",
+        "response_code": "number",
+        "result": "string",
+        "error": "string",
+        "dry_run": "boolean",
+        "executed_at": "date"
       }
     },
     {
       "name": "email_messages",
       "key": "message_id",
       "columns": {
-        "message_id": "string", "mailbox": "string", "sender_domain": "string", "subject": "string",
-        "detected_source": "string", "classification": "string", "parser": "string", "parse_status": "string",
-        "posting_keys": "string", "message_path": "string", "received_at": "date"
+        "message_id": "string",
+        "mailbox": "string",
+        "sender_domain": "string",
+        "subject": "string",
+        "detected_source": "string",
+        "classification": "string",
+        "parser": "string",
+        "parse_status": "string",
+        "posting_keys": "string",
+        "message_path": "string",
+        "received_at": "date"
       }
     },
     {
       "name": "runs",
       "key": "run_id",
       "columns": {
-        "run_id": "string", "workflow": "string", "source_id": "string", "started_at": "date", "finished_at": "date",
-        "fetched": "number", "new": "number", "duplicates": "number", "filtered": "number", "errors": "number",
+        "run_id": "string",
+        "workflow": "string",
+        "source_id": "string",
+        "started_at": "date",
+        "finished_at": "date",
+        "fetched": "number",
+        "new": "number",
+        "duplicates": "number",
+        "filtered": "number",
+        "errors": "number",
         "error_message": "string"
       }
     },
@@ -106,7 +204,193 @@
       "name": "settings",
       "key": "setting_key",
       "seed": "seed/settings.csv",
-      "columns": { "setting_key": "string", "value": "string" }
+      "columns": {
+        "setting_key": "string",
+        "value": "string"
+      }
+    },
+    {
+      "name": "research_campaigns",
+      "key": "campaign_id",
+      "columns": {
+        "campaign_id": "string",
+        "name": "string",
+        "objective": "string",
+        "industries": "string",
+        "geographies": "string",
+        "icp": "string",
+        "provider": "string",
+        "agent_id": "string",
+        "prompt": "string",
+        "requested_by": "string",
+        "guild_id": "string",
+        "channel_id": "string",
+        "cost_ceiling_usd": "number",
+        "cost_estimate_usd": "number",
+        "cost_actual_usd": "number",
+        "parent_lead_id": "string",
+        "status": "string",
+        "status_reason": "string",
+        "interaction_id": "string",
+        "created_at": "date",
+        "approved_at": "date",
+        "started_at": "date",
+        "completed_at": "date",
+        "updated_at": "date"
+      }
+    },
+    {
+      "name": "research_interactions",
+      "key": "interaction_id",
+      "columns": {
+        "interaction_id": "string",
+        "campaign_id": "string",
+        "provider": "string",
+        "status": "string",
+        "attempts": "number",
+        "usage_json": "string",
+        "cost_usd": "number",
+        "error": "string",
+        "started_at": "date",
+        "completed_at": "date",
+        "last_polled_at": "date"
+      }
+    },
+    {
+      "name": "research_reports",
+      "key": "report_id",
+      "columns": {
+        "report_id": "string",
+        "campaign_id": "string",
+        "provider": "string",
+        "version": "number",
+        "report_path": "string",
+        "citations_path": "string",
+        "executive_summary": "string",
+        "citation_count": "number",
+        "usable": "boolean",
+        "unusable_reason": "string",
+        "retention_until": "date",
+        "created_at": "date"
+      }
+    },
+    {
+      "name": "organizations",
+      "key": "org_key",
+      "columns": {
+        "org_key": "string",
+        "canonical_name": "string",
+        "website": "string",
+        "domain": "string",
+        "industry": "string",
+        "locations": "string",
+        "dedupe_keys": "string",
+        "created_at": "date",
+        "updated_at": "date"
+      }
+    },
+    {
+      "name": "leads",
+      "key": "lead_id",
+      "columns": {
+        "lead_id": "string",
+        "org_key": "string",
+        "organization": "string",
+        "campaign_id": "string",
+        "problem": "string",
+        "intent_signal": "string",
+        "signals": "string",
+        "score_evidence": "number",
+        "score_pain": "number",
+        "score_fit": "number",
+        "score_intent": "number",
+        "score_reach": "number",
+        "score_total": "number",
+        "band": "string",
+        "score_reasons": "string",
+        "evidence_ok": "boolean",
+        "evidence_reason": "string",
+        "status": "string",
+        "owner": "string",
+        "rejection_reason": "string",
+        "contact_route": "string",
+        "retention_until": "date",
+        "created_at": "date",
+        "updated_at": "date"
+      }
+    },
+    {
+      "name": "lead_evidence",
+      "key": "evidence_id",
+      "columns": {
+        "evidence_id": "string",
+        "lead_id": "string",
+        "claim": "string",
+        "url": "string",
+        "source_title": "string",
+        "publisher": "string",
+        "published_at": "string",
+        "retrieved_at": "date",
+        "excerpt": "string",
+        "source_type": "string",
+        "verification_state": "string"
+      }
+    },
+    {
+      "name": "solution_hypotheses",
+      "key": "hypothesis_id",
+      "columns": {
+        "hypothesis_id": "string",
+        "lead_id": "string",
+        "version": "number",
+        "fit_explanation": "string",
+        "application_boundary": "string",
+        "modules": "string",
+        "entities": "string",
+        "workflows": "string",
+        "reports": "string",
+        "risks": "string",
+        "assumptions": "string",
+        "brief_path": "string",
+        "brief_hash": "string",
+        "status": "string",
+        "created_at": "date",
+        "updated_at": "date"
+      }
+    },
+    {
+      "name": "outreach",
+      "key": "outreach_id",
+      "columns": {
+        "outreach_id": "string",
+        "lead_id": "string",
+        "hypothesis_id": "string",
+        "channel": "string",
+        "draft_path": "string",
+        "draft_hash": "string",
+        "approved_hash": "string",
+        "claim_check": "string",
+        "delivery_state": "string",
+        "platform_ref": "string",
+        "response": "string",
+        "created_at": "date",
+        "updated_at": "date"
+      }
+    },
+    {
+      "name": "audit_events",
+      "key": "event_id",
+      "columns": {
+        "event_id": "string",
+        "actor": "string",
+        "action": "string",
+        "entity_type": "string",
+        "entity_id": "string",
+        "before_json": "string",
+        "after_json": "string",
+        "correlation_id": "string",
+        "at": "date"
+      }
     }
   ]
 }

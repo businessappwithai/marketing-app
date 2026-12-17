@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "outreach-draft.schema.json",
+  "title": "OpenClaw draft_outreach response (every factual claim cites an evidence_id)",
+  "type": "object",
+  "required": ["subject", "body", "claims"],
+  "additionalProperties": false,
+  "properties": {
+    "subject": { "type": "string", "minLength": 3, "maxLength": 150 },
+    "body": { "type": "string", "minLength": 50, "maxLength": 3000 },
+    "claims": {
+      "type": "array", "maxItems": 15,
+      "items": { "type": "object", "required": ["text", "evidence_id"], "additionalProperties": false, "properties": { "text": { "type": "string", "maxLength": 400 }, "evidence_id": { "type": "string", "maxLength": 80 } } }
+    }
+  }
+}

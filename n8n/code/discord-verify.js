@@ -30,7 +30,12 @@ function verifyDiscordSignature(publicKeyHex, signatureHex, timestamp, rawBody, 
   }
 }
 
-const ACTIONS = ['submit', 'confirm_submit', 'open_link', 'mark_applied', 'reject', 'snooze', 'regenerate', 'retry'];
+const ACTIONS = [
+  'submit', 'confirm_submit', 'open_link', 'mark_applied', 'reject', 'snooze', 'regenerate', 'retry',
+  // lead research (docs/architecture/11-lead-research.md)
+  'approve_research', 'reject_research', 'approve_lead', 'reject_lead', 'more_research',
+  'approve_brief', 'reject_brief', 'approve_outreach', 'reject_outreach',
+];
 
 function buildCustomId(action, approvalId, nonce) {
   if (!ACTIONS.includes(action)) throw new Error(`unknown action ${action}`);

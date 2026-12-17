@@ -66,6 +66,8 @@ Dates are indicative; Phase 3 depends on Upwork's API review.
 | Snooze re-post, `/source`, `/status`, status-email → posting linking, API status polling (61) | Not yet built |
 | Microsoft 365 / IMAP variants of `20-email-ingest` | Not yet built (swap the trigger node) |
 | Ashby, Workable, company RSS and webhook adapters | Not yet built (Phase 4) |
+| Lead research ([11](11-lead-research.md)): workflows 70–77, 10 tables, `/research`, `/leads`, `/lead …`, `/outreach draft`, `/system pause` | Generated and unit-tested; Gemini Deep Research not yet run against a real Google Cloud project |
+| Lead research phases 4–6: `.mmd` model from an approved brief, outreach delivery connector, learning loop | Not yet built (`/outreach send` is disabled and has no send node) |
 
 ## Open questions for the owner
 
@@ -76,3 +78,4 @@ Dates are indicative; Phase 3 depends on Upwork's API review.
 5. Initial curated company list for Greenhouse / Lever.
 6. Which open-weight model is good enough (default `qwen3:4b`; `qwen3:8b` if the schema-retry rate is high and RAM allows).
 7. Whether Upwork/Freelancer accounts already meet API eligibility.
+8. Lead research: Google Cloud project for Vertex AI, monthly research budget, Discord owner vs reviewer IDs, and whether Google Cloud egress is acceptable (doc 11).

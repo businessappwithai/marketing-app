@@ -8,6 +8,14 @@
 30-normalize-dedupe
 25-webhook-intake
 20-email-ingest
+71-apply-changes
+72-research-start
+74-lead-extraction
+75-appwithai-brief
+76-outreach-draft
+73-research-poller
+70-research-commands
+77-research-analytics
 50-discord-interactions
 01-dispatcher
 90-retention

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "appwithai-brief.schema.json",
+  "title": "OpenClaw build_brief response (AppWithAI model-building brief for an approved lead)",
+  "type": "object",
+  "required": ["summary", "entities", "roles", "forms", "rules", "workflows", "reports", "integrations", "assumptions", "modeling_prompt"],
+  "additionalProperties": false,
+  "properties": {
+    "summary": { "type": "string", "minLength": 10, "maxLength": 1500 },
+    "entities": { "type": "array", "minItems": 1, "maxItems": 30, "items": { "type": "object", "required": ["name", "fields"], "additionalProperties": false, "properties": { "name": { "type": "string" }, "fields": { "type": "array", "items": { "type": "string" } }, "relationships": { "type": "array", "items": { "type": "string" } } } } },
+    "roles": { "type": "array", "minItems": 1, "maxItems": 15, "items": { "type": "object", "required": ["name", "permissions"], "additionalProperties": false, "properties": { "name": { "type": "string" }, "permissions": { "type": "array", "items": { "type": "string" } } } } },
+    "forms": { "type": "array", "maxItems": 30, "items": { "type": "object", "required": ["name", "sections"], "additionalProperties": false, "properties": { "name": { "type": "string" }, "sections": { "type": "array", "items": { "type": "string" } } } } },
+    "rules": { "type": "array", "maxItems": 40, "items": { "type": "string", "maxLength": 300 } },
+    "workflows": { "type": "array", "maxItems": 20, "items": { "type": "object", "required": ["name", "steps"], "additionalProperties": false, "properties": { "name": { "type": "string" }, "steps": { "type": "array", "items": { "type": "string" } }, "approvals": { "type": "array", "items": { "type": "string" } } } } },
+    "reports": { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 300 } },
+    "integrations": { "type": "array", "maxItems": 15, "items": { "type": "string", "maxLength": 300 } },
+    "assumptions": { "type": "array", "maxItems": 15, "items": { "type": "string", "maxLength": 300 } },
+    "modeling_prompt": { "type": "string", "minLength": 20, "maxLength": 6000 }
+  }
+}

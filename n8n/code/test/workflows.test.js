@@ -141,3 +141,59 @@ test('60 Guard: blocks unless every condition holds; dry run by default', async 
   assert.match(await blocked({ 'Get posting': [{ posting_key: 'p1', external_id: '1', source_id: 'upwork' }], 'Get source': [{ source_id: 'upwork', tier: 'full_api', allow_submit: true }] }), /submit_not_implemented:upwork/);
   assert.match((await run('60-execute-action.json', 'Guard', ok, [{ data: '' }]))[0].reason, /proposal_missing/);
 });
+
+// ---- 70 research commands: Decide ----
+const RS = settings({
+  discord_owner_ids: 'owner1', discord_approver_ids: 'rev1', discord_guild_ids: 'g1', discord_command_channel_ids: 'ch1',
+  discord_channel_leads: 'leads1', discord_channel_ops: 'ops1', system_paused: 'false', research_default_cost_ceiling_usd: '10',
+  research_monthly_budget_usd: '100', research_cost_estimate_usd: '5', approval_ttl_hours: '72', outreach_send_enabled: 'false',
+});
+const rnodes = (input, extra) => ({ 'Get settings': RS, Input: [input], 'Get campaigns': [{}], 'Get leads': [{}], 'Get research approvals': [{}], 'Get hypotheses': [{}], 'Get outreach': [{}], 'Get lead evidence': [{}], ...(extra || {}) });
+const cmd = (command, opts, extra) => ({ source: 'discord', kind: 'command', command, opts, user_id: 'rev1', guild_id: 'g1', channel_id: 'ch1', idempotency_key: 'i-1', ...(extra || {}) });
+
+test('70 Decide: /research creates an awaiting_approval campaign + hash-bound approval, no external call', async () => {
+  const [d] = await run('70-research-commands.json', 'Decide', rnodes(cmd('research', { objective: 'Mid-size logistics firms in Kerala still running dispatch on spreadsheets' })), []);
+  const camp = d.ops.find((o) => o.table === 'research_campaigns').row;
+  const ap = d.ops.find((o) => o.table === 'approvals').row;
+  assert.equal(camp.status, 'awaiting_approval');
+  assert.match(camp.campaign_id, /^C-[0-9a-f]{12}$/);
+  assert.match(camp.prompt, /Mid-size logistics/);
+  assert.equal(ap.entity_id, camp.campaign_id);
+  assert.match(ap.content_hash, /^[0-9a-f]{64}$/);
+  assert.equal(d.followups.length, 0, 'nothing starts before approval');
+  assert.equal(d.response.type, 4);
+});
+
+test('70 Decide: allowlists, roles and pause are enforced', async () => {
+  let [d] = await run('70-research-commands.json', 'Decide', rnodes(cmd('research', { objective: 'x'.repeat(20) }, { channel_id: 'other' })), []);
+  assert.match(d.response.data.content, /not allowed in this channel/);
+  assert.equal(d.ops.length, 0);
+  [d] = await run('70-research-commands.json', 'Decide', rnodes(cmd('research', { objective: 'x'.repeat(20) }, { user_id: 'stranger' })), []);
+  assert.match(d.response.data.content, /not allowed/);
+  [d] = await run('70-research-commands.json', 'Decide', rnodes(cmd('system', {}, { sub: 'pause' })), []);
+  assert.match(d.response.data.content, /Only an owner/);
+  [d] = await run('70-research-commands.json', 'Decide', rnodes(cmd('system', {}, { sub: 'pause', user_id: 'owner1' })), []);
+  assert.deepEqual(d.ops[0].row, { setting_key: 'system_paused', value: 'true' });
+  const paused = { ...rnodes(cmd('research', { objective: 'x'.repeat(20) })), 'Get settings': [...RS.filter((s) => s.setting_key !== 'system_paused'), { setting_key: 'system_paused', value: 'true' }] };
+  [d] = await run('70-research-commands.json', 'Decide', paused, []);
+  assert.match(d.response.data.content, /paused/);
+  assert.equal(d.ops.length, 0);
+});
+
+test('70 Decide: approve_research checks nonce + content hash, then queues 72; outreach send never sends', async () => {
+  const [first] = await run('70-research-commands.json', 'Decide', rnodes(cmd('research', { objective: 'Clinics in Pune with paper-based appointment booking' })), []);
+  const camp = first.ops.find((o) => o.table === 'research_campaigns').row;
+  const ap = first.ops.find((o) => o.table === 'approvals').row;
+  const btn = (nonce) => ({ source: 'discord', kind: 'component', parsed: { action: 'approve_research', approval_id: ap.approval_id, nonce }, user_id: 'rev1', guild_id: 'g1', channel_id: 'ch1', idempotency_key: 'i-2' });
+  let [d] = await run('70-research-commands.json', 'Decide', rnodes(btn('wrong'), { 'Get campaigns': [camp], 'Get research approvals': [ap] }), []);
+  assert.match(d.response.data.content, /stale_nonce/);
+  [d] = await run('70-research-commands.json', 'Decide', rnodes(btn(ap.nonce), { 'Get campaigns': [{ ...camp, objective: camp.objective + ' (edited)' }], 'Get research approvals': [ap] }), []);
+  assert.match(d.response.data.content, /changed after this card/);
+  [d] = await run('70-research-commands.json', 'Decide', rnodes(btn(ap.nonce), { 'Get campaigns': [camp], 'Get research approvals': [ap] }), []);
+  assert.equal(d.response.type, 7);
+  assert.equal(d.ops.find((o) => o.table === 'research_campaigns').row.status, 'approved');
+  assert.deepEqual(d.followups.map((f) => [f.workflow, f.input.action]), [['72-research-start', 'start']]);
+  [d] = await run('70-research-commands.json', 'Decide', rnodes(cmd('outreach', { lead_id: 'L-1' }, { sub: 'send', user_id: 'owner1' })), []);
+  assert.match(d.response.data.content, /Nothing was sent/);
+  assert.equal(d.ops.length + d.followups.length, 0);
+});

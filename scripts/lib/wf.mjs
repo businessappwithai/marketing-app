@@ -31,6 +31,7 @@ export const SHARED_FILES = {
   'hmac-verify': 'hmac-verify.js',
   'schema-validate': 'schema-validate.js',
   'openclaw-chat': 'openclaw-chat.js',
+  leads: 'leads.js',
   'alert-common': 'parsers/alert-common.js',
   'parser-linkedin': 'parsers/linkedin-alert.js',
   'parser-naukri': 'parsers/naukri-alert.js',
@@ -122,7 +123,12 @@ export class Workflow {
   http(name, { method = 'GET', url, cred, query, headers, jsonBody, options = {} }, extra = {}) {
     const p = { method, url, options: { timeout: 30000, ...options } };
     const ex = { retryOnFail: true, maxTries: 3, waitBetweenTries: 5000, ...extra };
-    if (cred) {
+    if (cred && cred.predefined) {
+      // n8n predefined credential type (e.g. googleApi service account with scopes set in the credential).
+      p.authentication = 'predefinedCredentialType';
+      p.nodeCredentialType = cred.type;
+      ex.credentials = { [cred.type]: { id: ids.credentials?.[cred.name] || '', name: cred.name } };
+    } else if (cred) {
       p.authentication = 'genericCredentialType';
       p.genericAuthType = cred.type;
       ex.credentials = { [cred.type]: { id: ids.credentials?.[cred.name] || '', name: cred.name } };
@@ -206,10 +212,14 @@ export const CRED = {
   freelancer: { type: 'oAuth2Api', name: 'Freelancer.com OAuth2' },
   upwork: { type: 'oAuth2Api', name: 'Upwork OAuth2' },
   himalayas: { type: 'httpHeaderAuth', name: 'Himalayas API key (optional)' },
+  // Lead research (doc 11). Service account with the cloud-platform scope; stored only in n8n.
+  vertex: { type: 'googleApi', name: 'Google Vertex AI (Service Account)', predefined: true },
+  researchWebhook: { type: 'httpHeaderAuth', name: 'Research Command Webhook (Header Auth)' },
 };
 
 const TABLES = JSON.parse(readFileSync(join(ROOT, 'config', 'data-tables.json'), 'utf8')).tables;
 export const TABLE_NAMES = TABLES.map((t) => t.name);
+export const TABLE_KEYS = Object.fromEntries(TABLES.map((t) => [t.name, t.key]));
 
 function tableRef(table) {
   if (!TABLE_NAMES.includes(table)) throw new Error(`unknown Data Table ${table}`);

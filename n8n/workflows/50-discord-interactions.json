@@ -63,7 +63,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// @shared discord-verify\n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- BEGIN SHARED discord-verify ----\nconst __dcrypto = require('crypto');\nconst ED25519_SPKI_PREFIX = '302a300506032b6570032100';\n\n/**\n * @param {string} publicKeyHex Discord application public key (hex, 32 bytes)\n * @param {string} signatureHex X-Signature-Ed25519 header\n * @param {string} timestamp    X-Signature-Timestamp header\n * @param {string|Buffer} rawBody exact request body bytes\n * @param {number} [nowSec]     for tests; rejects timestamps older/newer than 5 min\n */\nfunction verifyDiscordSignature(publicKeyHex, signatureHex, timestamp, rawBody, nowSec) {\n  try {\n    if (!publicKeyHex || !signatureHex || !timestamp) return false;\n    const now = typeof nowSec === 'number' ? nowSec : Math.floor(Date.now() / 1000);\n    if (Math.abs(now - Number(timestamp)) > 300) return false;\n    const key = __dcrypto.createPublicKey({\n      key: Buffer.from(ED25519_SPKI_PREFIX + publicKeyHex, 'hex'),\n      format: 'der',\n      type: 'spki',\n    });\n    const msg = Buffer.concat([Buffer.from(String(timestamp)), Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(String(rawBody))]);\n    return __dcrypto.verify(null, msg, key, Buffer.from(signatureHex, 'hex'));\n  } catch (e) {\n    return false;\n  }\n}\n\nconst ACTIONS = ['submit', 'confirm_submit', 'open_link', 'mark_applied', 'reject', 'snooze', 'regenerate', 'retry'];\n\nfunction buildCustomId(action, approvalId, nonce) {\n  if (!ACTIONS.includes(action)) throw new Error(`unknown action ${action}`);\n  const id = `act:${action}:${approvalId}:${nonce}`;\n  if (id.length > 100) throw new Error('custom_id exceeds 100 chars');\n  return id;\n}\n\nfunction parseCustomId(customId) {\n  const m = /^act:([a-z_]+):([A-Za-z0-9-]+):([A-Za-z0-9]+)$/.exec(String(customId || ''));\n  if (!m || !ACTIONS.includes(m[1])) return null;\n  return { action: m[1], approval_id: m[2], nonce: m[3] };\n}\n\n/** Returns an error string, or '' when the approval may be acted on. */\nfunction checkApproval(approval, parsed, userId, approverIds, nowIso) {\n  if (!approverIds.includes(String(userId))) return 'not_authorized';\n  if (!approval) return 'unknown_approval';\n  if (approval.nonce !== parsed.nonce) return 'stale_nonce';\n  if (parsed.action === 'retry') {\n    if (approval.status !== 'failed') return `bad_status:${approval.status}`;\n  } else if (approval.status !== 'pending') {\n    return `bad_status:${approval.status}`;\n  }\n  if (approval.expires_at && new Date(approval.expires_at) < new Date(nowIso || Date.now())) return 'expired';\n  return '';\n}\n// ---- END SHARED discord-verify ----\n\n// ---- node logic ----\n    const S = Object.fromEntries($('Get settings').all().map((i) => [i.json.setting_key, String(i.json.value ?? '')]));\n    const c = $('Capture raw body').first().json;\n    const raw = Buffer.from(c.raw_b64, 'base64');\n    const h = c.headers || {};\n    const ok = verifyDiscordSignature(S.discord_public_key, h['x-signature-ed25519'], h['x-signature-timestamp'], raw);\n    if (!ok) return [{ json: { route: 'invalid', status: 401, response: { error: 'invalid request signature' } } }];\n    const i = JSON.parse(raw.toString('utf8'));\n    if (i.type === 1) return [{ json: { route: 'ping', status: 200, response: { type: 1 } } }];\n    const user = (i.member && i.member.user) || i.user || {};\n    const approvers = String(S.discord_approver_ids || '').split(',').map((x) => x.trim()).filter(Boolean);\n    const ephemeral = (content) => ({ type: 4, data: { content, flags: 64, allowed_mentions: { parse: [] } } });\n    if (!approvers.includes(String(user.id))) return [{ json: { route: 'denied', status: 200, response: ephemeral('You are not authorized to act on job approvals.') } }];\n    if (i.type === 2) {\n      const opts = Object.fromEntries(((i.data && i.data.options) || []).map((o) => [o.name, o.value]));\n      if (i.data.name === 'addjob' && /^https:\\/\\//.test(opts.url || '')) {\n        const now = new Date().toISOString();\n        const raw_postings = [{\n          kind: 'raw_posting', source_id: 'manual', external_id: '', url: opts.url,\n          raw_payload: JSON.stringify({ source_id: 'manual', url: opts.url, title: String(opts.title || opts.notes || opts.url).slice(0, 200), description: String(opts.notes || '') }), fetched_at: now,\n        }];\n        return [{ json: { route: 'command', status: 200, response: ephemeral(`Queued ${opts.url} for evaluation.`), raw_postings } }];\n      }\n      return [{ json: { route: 'denied', status: 200, response: ephemeral(`Command /${i.data.name} is not available yet.`) } }];\n    }\n    if (i.type === 3) {\n      const parsed = parseCustomId(i.data && i.data.custom_id);\n      if (!parsed) return [{ json: { route: 'denied', status: 200, response: ephemeral('Unknown action.') } }];\n      return [{ json: { route: 'component', parsed, user_id: String(user.id), approvers } }];\n    }\n    return [{ json: { route: 'denied', status: 200, response: ephemeral('Unsupported interaction.') } }];"
+        "jsCode": "// @shared discord-verify leads\n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- BEGIN SHARED discord-verify ----\nconst __dcrypto = require('crypto');\nconst ED25519_SPKI_PREFIX = '302a300506032b6570032100';\n\n/**\n * @param {string} publicKeyHex Discord application public key (hex, 32 bytes)\n * @param {string} signatureHex X-Signature-Ed25519 header\n * @param {string} timestamp    X-Signature-Timestamp header\n * @param {string|Buffer} rawBody exact request body bytes\n * @param {number} [nowSec]     for tests; rejects timestamps older/newer than 5 min\n */\nfunction verifyDiscordSignature(publicKeyHex, signatureHex, timestamp, rawBody, nowSec) {\n  try {\n    if (!publicKeyHex || !signatureHex || !timestamp) return false;\n    const now = typeof nowSec === 'number' ? nowSec : Math.floor(Date.now() / 1000);\n    if (Math.abs(now - Number(timestamp)) > 300) return false;\n    const key = __dcrypto.createPublicKey({\n      key: Buffer.from(ED25519_SPKI_PREFIX + publicKeyHex, 'hex'),\n      format: 'der',\n      type: 'spki',\n    });\n    const msg = Buffer.concat([Buffer.from(String(timestamp)), Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(String(rawBody))]);\n    return __dcrypto.verify(null, msg, key, Buffer.from(signatureHex, 'hex'));\n  } catch (e) {\n    return false;\n  }\n}\n\nconst ACTIONS = [\n  'submit', 'confirm_submit', 'open_link', 'mark_applied', 'reject', 'snooze', 'regenerate', 'retry',\n  // lead research (docs/architecture/11-lead-research.md)\n  'approve_research', 'reject_research', 'approve_lead', 'reject_lead', 'more_research',\n  'approve_brief', 'reject_brief', 'approve_outreach', 'reject_outreach',\n];\n\nfunction buildCustomId(action, approvalId, nonce) {\n  if (!ACTIONS.includes(action)) throw new Error(`unknown action ${action}`);\n  const id = `act:${action}:${approvalId}:${nonce}`;\n  if (id.length > 100) throw new Error('custom_id exceeds 100 chars');\n  return id;\n}\n\nfunction parseCustomId(customId) {\n  const m = /^act:([a-z_]+):([A-Za-z0-9-]+):([A-Za-z0-9]+)$/.exec(String(customId || ''));\n  if (!m || !ACTIONS.includes(m[1])) return null;\n  return { action: m[1], approval_id: m[2], nonce: m[3] };\n}\n\n/** Returns an error string, or '' when the approval may be acted on. */\nfunction checkApproval(approval, parsed, userId, approverIds, nowIso) {\n  if (!approverIds.includes(String(userId))) return 'not_authorized';\n  if (!approval) return 'unknown_approval';\n  if (approval.nonce !== parsed.nonce) return 'stale_nonce';\n  if (parsed.action === 'retry') {\n    if (approval.status !== 'failed') return `bad_status:${approval.status}`;\n  } else if (approval.status !== 'pending') {\n    return `bad_status:${approval.status}`;\n  }\n  if (approval.expires_at && new Date(approval.expires_at) < new Date(nowIso || Date.now())) return 'expired';\n  return '';\n}\n// ---- END SHARED discord-verify ----\n\n// ---- BEGIN SHARED leads ----\nconst __lcrypto = require('crypto');\n\nconst LEAD_WEIGHTS = { evidence_quality: 0.3, business_pain: 0.2, appwithai_fit: 0.25, commercial_intent: 0.15, reachability: 0.1 };\nconst SIGNALS = ['expansion', 'manual_processes', 'hiring', 'regulatory_change', 'procurement', 'customer_complaints', 'technology_gaps', 'growth_funding', 'industry_directory', 'job_posting'];\n\nfunction __lsha(s) {\n  return __lcrypto.createHash('sha256').update(String(s)).digest('hex');\n}\n\n// Deterministic JSON (sorted keys) so the same content always hashes the same.\nfunction stableStringify(v) {\n  if (v === null || typeof v !== 'object') return JSON.stringify(v === undefined ? null : v);\n  if (Array.isArray(v)) return '[' + v.map(stableStringify).join(',') + ']';\n  return '{' + Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => JSON.stringify(k) + ':' + stableStringify(v[k])).join(',') + '}';\n}\n\n// Binds an approval to the exact content approved. Re-computed before acting.\nfunction approvalContentHash(content) {\n  return __lsha(stableStringify(content));\n}\n\n// The part of a campaign a research approval covers (what will be sent to the provider and what it may cost).\nfunction campaignApprovalContent(c) {\n  return {\n    campaign_id: c.campaign_id, objective: c.objective, industries: c.industries, geographies: c.geographies, icp: c.icp,\n    provider: c.provider, agent_id: c.agent_id, prompt: c.prompt, cost_ceiling_usd: Number(c.cost_ceiling_usd || 0),\n  };\n}\n\nfunction __clip(s, n) {\n  return String(s == null ? '' : s).replace(/[\\u0000-\\u001f]+/g, ' ').trim().slice(0, n);\n}\n\n/**\n * Validates a /research command. opts: {objective, industries, geographies, icp, name, cost_ceiling}.\n * S: settings map. Returns {error} or {campaign}.\n */\nfunction validateCampaignCommand(opts, S, ctx) {\n  const o = opts || {};\n  const objective = __clip(o.objective, 1000);\n  if (objective.length < 15) return { error: 'objective must describe the market in at least 15 characters' };\n  if (/password|cookie|captcha|login/i.test(objective)) return { error: 'research objectives must not involve credentials, logins or CAPTCHAs' };\n  const defCeiling = Number(S.research_default_cost_ceiling_usd || 10);\n  const ceiling = o.cost_ceiling === undefined || o.cost_ceiling === '' ? defCeiling : Number(o.cost_ceiling);\n  if (!Number.isFinite(ceiling) || ceiling <= 0) return { error: 'cost_ceiling must be a positive number (USD)' };\n  if (ceiling > Number(S.research_monthly_budget_usd || 100)) return { error: `cost_ceiling exceeds the monthly budget (${S.research_monthly_budget_usd} USD)` };\n  const now = ctx.now || new Date().toISOString();\n  const campaign = {\n    campaign_id: ctx.campaign_id,\n    name: __clip(o.name, 120) || objective.slice(0, 60),\n    objective,\n    industries: __clip(o.industries, 300),\n    geographies: __clip(o.geographies, 300),\n    icp: __clip(o.icp, 600),\n    provider: String(S.research_provider || 'gemini_deep_research'),\n    agent_id: String(S.research_agent_id || ''),\n    prompt: '',\n    requested_by: String(ctx.user_id || ''),\n    guild_id: String(ctx.guild_id || ''),\n    channel_id: String(ctx.channel_id || ''),\n    cost_ceiling_usd: ceiling,\n    cost_estimate_usd: Number(S.research_cost_estimate_usd || 5),\n    cost_actual_usd: 0,\n    parent_lead_id: String(ctx.parent_lead_id || ''),\n    status: 'awaiting_approval',\n    status_reason: '',\n    interaction_id: '',\n    created_at: now, approved_at: null, started_at: null, completed_at: null, updated_at: now,\n  };\n  return { campaign };\n}\n\nfunction renderResearchPrompt(template, c) {\n  const body = String(template || '').replace(/^---\\n[\\s\\S]*?\\n---\\n?/, '').trim();\n  const v = { objective: c.objective, industries: c.industries || 'any', geographies: c.geographies || 'any', icp: c.icp || 'not specified' };\n  return body.replace(/\\{\\{(\\w+)\\}\\}/g, (m, k) => (k in v ? String(v[k]) : m));\n}\n\n// Month-to-date provider spend (actual where known, else estimate) for campaigns that started.\nfunction budgetCheck(campaigns, estimate, monthlyBudget, nowIso) {\n  const month = String(nowIso || new Date().toISOString()).slice(0, 7);\n  const spent = (campaigns || [])\n    .filter((c) => c.started_at && String(c.started_at).slice(0, 7) === month)\n    .reduce((s, c) => s + Number(c.cost_actual_usd || c.cost_estimate_usd || 0), 0);\n  const budget = Number(monthlyBudget || 0);\n  return { month, spent: Math.round(spent * 100) / 100, budget, over_budget: spent + Number(estimate || 0) > budget };\n}\n\nconst ORG_SUFFIXES = /\\b(inc|incorporated|ltd|limited|llc|llp|plc|gmbh|ag|sa|sas|bv|nv|pvt|private|pte|co|corp|corporation|company|group|holdings)\\b\\.?/g;\n\nfunction normalizeOrgName(name) {\n  return String(name || '').toLowerCase().normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '')\n    .replace(/&/g, ' and ').replace(/[^a-z0-9 ]+/g, ' ').replace(ORG_SUFFIXES, ' ').replace(/\\s+/g, ' ').trim();\n}\n\nfunction domainOf(url) {\n  try {\n    const u = new URL(/^https?:\\/\\//i.test(String(url)) ? String(url) : `https://${url}`);\n    return u.hostname.toLowerCase().replace(/^www\\./, '');\n  } catch (e) {\n    return '';\n  }\n}\n\n// Organization key: website domain when known (stable across spellings), else normalized name.\nfunction orgKey(name, website) {\n  const d = website ? domainOf(website) : '';\n  return 'O-' + __lsha(d ? `domain:${d}` : `name:${normalizeOrgName(name)}`).slice(0, 20);\n}\n\nfunction leadIdFor(orgKeyValue) {\n  return 'L-' + __lsha(orgKeyValue).slice(0, 20);\n}\n\nfunction evidenceIdFor(leadId, url, claim) {\n  return 'E-' + __lsha(`${leadId}|${url}|${String(claim).toLowerCase().trim()}`).slice(0, 20);\n}\n\n/**\n * Evidence rule (spec §8): named organization + business problem + at least one direct source,\n * or two independent (different domains) indirect sources. Inferences and non-https URLs do not count.\n */\nfunction checkEvidence(c) {\n  if (!c || String(c.organization || '').trim().length < 2) return { ok: false, reason: 'no named organization' };\n  if (String(c.problem || '').trim().length < 5) return { ok: false, reason: 'no business problem stated' };\n  const ev = (c.evidence || []).filter((e) => e && /^https:\\/\\/[^\\s]+\\.[^\\s]+/.test(String(e.url || '')) && !e.is_inference);\n  if (!ev.length) return { ok: false, reason: 'no verifiable evidence URL' };\n  if (ev.some((e) => e.source_type === 'direct')) return { ok: true, reason: 'direct source' };\n  const domains = new Set(ev.filter((e) => e.source_type === 'indirect').map((e) => domainOf(e.url)).filter(Boolean));\n  if (domains.size >= 2) return { ok: true, reason: `${domains.size} independent indirect sources` };\n  return { ok: false, reason: 'needs one direct or two independent indirect sources' };\n}\n\nfunction weightedScore(components) {\n  let total = 0;\n  for (const [k, w] of Object.entries(LEAD_WEIGHTS)) {\n    const v = Math.max(0, Math.min(100, Number((components || {})[k]) || 0));\n    total += v * w;\n  }\n  return Math.round(total);\n}\n\n// Bands (spec §8). Missing evidence can never be overridden by a score.\nfunction leadBand(score, evidenceOk) {\n  if (!evidenceOk) return 'quarantined';\n  if (score >= 80) return 'high_priority';\n  if (score >= 65) return 'review';\n  if (score >= 40) return 'research_only';\n  return 'rejected';\n}\n\n// Outreach drafts: every claim must cite evidence of THIS lead; returns a list of problems.\nfunction checkOutreachClaims(draft, evidenceIds, appwithaiUrl) {\n  const ids = new Set(evidenceIds || []);\n  const problems = [];\n  for (const c of (draft && draft.claims) || []) {\n    if (!ids.has(c.evidence_id)) problems.push(`unsupported claim: \"${String(c.text).slice(0, 80)}\" (${c.evidence_id || 'no evidence id'})`);\n  }\n  const body = String((draft && draft.body) || '');\n  const urls = body.match(/https?:\\/\\/[^\\s)>\\]]+/g) || [];\n  for (const u of urls) if (!appwithaiUrl || !u.startsWith(String(appwithaiUrl).replace(/\\/$/, ''))) problems.push(`unexpected link in body: ${u}`);\n  if (!/unsubscribe|opt[ -]?out|not interested|no further/i.test(body)) problems.push('missing opt-out sentence');\n  return problems;\n}\n\n/**\n * Normalizes a Gemini Interactions API response (create or GET). Tolerant of field naming,\n * because the managed Deep Research agent is Preview: {id, status, text, citations[], usage, error}.\n */\nfunction parseResearchInteraction(res) {\n  const r = res || {};\n  const id = String(r.id || r.name || r.interaction_id || '').split('/').pop();\n  const raw = String(r.status || r.state || '').toLowerCase();\n  const status = /complete|succeed|done/.test(raw) ? 'completed'\n    : /fail|error/.test(raw) ? 'failed'\n      : /cancel/.test(raw) ? 'cancelled'\n        : /progress|running|pending|queued|active|created/.test(raw) ? 'in_progress' : (raw ? 'unknown' : 'in_progress');\n  const outputs = Array.isArray(r.outputs) ? r.outputs : Array.isArray(r.output) ? r.output : [];\n  const texts = [];\n  const citations = [];\n  const seen = new Set();\n  const addCite = (a) => {\n    const url = a && (a.url || a.uri || (a.web && a.web.uri) || a.source);\n    if (!url || seen.has(url)) return;\n    seen.add(url);\n    citations.push({ url: String(url), title: String(a.title || (a.web && a.web.title) || '') });\n  };\n  for (const o of outputs) {\n    if (o && typeof o.text === 'string') texts.push(o.text);\n    for (const a of (o && (o.annotations || o.citations)) || []) addCite(a);\n    for (const p of (o && o.content && o.content.parts) || []) if (typeof p.text === 'string') texts.push(p.text);\n  }\n  for (const a of r.citations || r.annotations || []) addCite(a);\n  const err = r.error ? String(r.error.message || r.error) : '';\n  return { id, status: err && status !== 'completed' ? 'failed' : status, raw_status: raw, text: texts.join('\\n\\n'), citations, usage: r.usage || r.usage_metadata || r.usageMetadata || null, error: err };\n}\n\nfunction hasRole(userId, idsCsv) {\n  return String(idsCsv || '').split(',').map((x) => x.trim()).filter(Boolean).includes(String(userId));\n}\n\n// Server/channel allowlists (spec §14). Empty or placeholder settings deny everything.\nfunction discordContextAllowed(guildId, channelId, S) {\n  const list = (v) => String(v || '').split(',').map((x) => x.trim()).filter((x) => x && !x.startsWith('REPLACE'));\n  const guilds = list(S.discord_guild_ids);\n  const channels = list(S.discord_command_channel_ids);\n  if (!guilds.length || !channels.length) return 'guild/channel allowlist not configured';\n  if (!guilds.includes(String(guildId))) return 'this server is not allowed';\n  if (!channels.includes(String(channelId))) return 'commands are not allowed in this channel';\n  return '';\n}\n\nfunction __btn(style, label, customId) {\n  return { type: 2, style, label, custom_id: customId };\n}\n\nfunction buildPlanCard(c, approval, budget, buildId) {\n  const over = budget && budget.over_budget;\n  return {\n    content: `:mag: **Research plan \\`${c.campaign_id}\\`** requested by <@${c.requested_by}>${over ? '\\n:warning: **Over the monthly budget: owner approval required.**' : ''}`,\n    embeds: [{\n      title: c.name.slice(0, 250),\n      description: c.objective.slice(0, 1500),\n      fields: [\n        { name: 'Industries', value: c.industries || 'any', inline: true },\n        { name: 'Geographies', value: c.geographies || 'any', inline: true },\n        { name: 'Provider', value: `${c.provider} · ${c.agent_id}`.slice(0, 1000), inline: false },\n        { name: 'Cost', value: `estimate ${c.cost_estimate_usd} USD · ceiling ${c.cost_ceiling_usd} USD${budget ? ` · month ${budget.spent}/${budget.budget} USD` : ''}`, inline: false },\n        { name: 'Content hash', value: `\\`${String(approval.content_hash).slice(0, 16)}\\``, inline: true },\n      ],\n    }],\n    components: [{ type: 1, components: [\n      __btn(3, 'Approve research', buildId('approve_research', approval.approval_id, approval.nonce)),\n      __btn(4, 'Reject', buildId('reject_research', approval.approval_id, approval.nonce)),\n    ] }],\n    allowed_mentions: { parse: [] },\n  };\n}\n\nfunction buildLeadCard(lead, evidence, approval, buildId) {\n  const ev = (evidence || []).slice(0, 5).map((e, i) => `${i + 1}. ${String(e.claim).slice(0, 140)} — <${e.url}>`).join('\\n') || '_none_';\n  return {\n    content: `:office: **Lead \\`${lead.lead_id}\\`** · ${lead.band} · **${lead.score_total}/100**`,\n    embeds: [{\n      title: String(lead.organization).slice(0, 250),\n      description: String(lead.problem).slice(0, 1000),\n      fields: [\n        { name: 'Signal', value: String(lead.intent_signal || lead.signals || '—').slice(0, 1000), inline: false },\n        { name: 'Score', value: `evidence ${lead.score_evidence} · pain ${lead.score_pain} · fit ${lead.score_fit} · intent ${lead.score_intent} · reach ${lead.score_reach}`, inline: false },\n        { name: 'Why', value: String(lead.score_reasons || '—').slice(0, 1000), inline: false },\n        { name: 'Evidence', value: ev.slice(0, 1024), inline: false },\n      ],\n    }],\n    components: [{ type: 1, components: [\n      __btn(3, 'Approve lead', buildId('approve_lead', approval.approval_id, approval.nonce)),\n      __btn(2, 'Research more', buildId('more_research', approval.approval_id, approval.nonce)),\n      __btn(4, 'Reject', buildId('reject_lead', approval.approval_id, approval.nonce)),\n    ] }],\n    allowed_mentions: { parse: [] },\n  };\n}\n// Approval rows for research entities (shared `approvals` table; entity_type ≠ '' marks them).\nfunction newApproval(entityType, entityId, requestedAction, contentHash, ttlHours, channelId, nowIso, fixedId) {\n  const now = nowIso || new Date().toISOString();\n  return {\n    approval_id: fixedId || __lcrypto.randomUUID(), posting_key: '', proposal_id: '', discord_message_id: '', discord_channel_id: String(channelId || ''),\n    action: '', status: 'pending', nonce: __lcrypto.randomBytes(9).toString('hex'), decided_by: '', decided_at: null,\n    expires_at: new Date(Date.parse(now) + Number(ttlHours || 72) * 3600000).toISOString(), snooze_until: null,\n    entity_type: entityType, entity_id: entityId, requested_action: requestedAction, content_hash: contentHash || '', reason: '', created_at: now,\n  };\n}\n\n// Full updated approval row; a fresh nonce makes every older button stale (one approval = one action).\nfunction decideApproval(approval, status, action, userId, nowIso, reason) {\n  return { ...approval, status, action, decided_by: String(userId || ''), decided_at: nowIso || new Date().toISOString(), reason: String(reason || approval.reason || '').slice(0, 300), nonce: __lcrypto.randomBytes(9).toString('hex') };\n}\n\nconst RESEARCH_COMMANDS = ['research', 'research-status', 'research-cancel', 'leads', 'lead', 'outreach', 'system'];\nconst RESEARCH_ACTIONS = ['approve_research', 'reject_research', 'approve_lead', 'reject_lead', 'more_research', 'approve_brief', 'reject_brief', 'approve_outreach', 'reject_outreach'];\n// ---- END SHARED leads ----\n\n// ---- node logic ----\n    const S = Object.fromEntries($('Get settings').all().map((i) => [i.json.setting_key, String(i.json.value ?? '')]));\n    const c = $('Capture raw body').first().json;\n    const raw = Buffer.from(c.raw_b64, 'base64');\n    const h = c.headers || {};\n    const ok = verifyDiscordSignature(S.discord_public_key, h['x-signature-ed25519'], h['x-signature-timestamp'], raw);\n    if (!ok) return [{ json: { route: 'invalid', status: 401, response: { error: 'invalid request signature' } } }];\n    const i = JSON.parse(raw.toString('utf8'));\n    if (i.type === 1) return [{ json: { route: 'ping', status: 200, response: { type: 1 } } }];\n    const user = (i.member && i.member.user) || i.user || {};\n    const approvers = String(S.discord_approver_ids || '').split(',').map((x) => x.trim()).filter(Boolean);\n    const ephemeral = (content) => ({ type: 4, data: { content, flags: 64, allowed_mentions: { parse: [] } } });\n    const allowed = approvers.includes(String(user.id)) || hasRole(user.id, S.discord_owner_ids);\n    if (!allowed) return [{ json: { route: 'denied', status: 200, response: ephemeral('You are not authorized to act on job approvals.') } }];\n    // Lead-research commands and buttons are decided by workflow 70 (same verification above).\n    const interaction = { id: i.id, guild_id: i.guild_id || '', channel_id: i.channel_id || (i.channel && i.channel.id) || '', data: i.data };\n    if (i.type === 2 && RESEARCH_COMMANDS.includes(i.data && i.data.name)) return [{ json: { route: 'research', kind: 'command', interaction, user_id: String(user.id) } }];\n    if (i.type === 3) {\n      const rp = parseCustomId(i.data && i.data.custom_id);\n      if (rp && RESEARCH_ACTIONS.includes(rp.action)) return [{ json: { route: 'research', kind: 'component', parsed: rp, interaction, user_id: String(user.id) } }];\n    }\n    if (i.type === 2) {\n      const opts = Object.fromEntries(((i.data && i.data.options) || []).map((o) => [o.name, o.value]));\n      if (i.data.name === 'addjob' && /^https:\\/\\//.test(opts.url || '')) {\n        const now = new Date().toISOString();\n        const raw_postings = [{\n          kind: 'raw_posting', source_id: 'manual', external_id: '', url: opts.url,\n          raw_payload: JSON.stringify({ source_id: 'manual', url: opts.url, title: String(opts.title || opts.notes || opts.url).slice(0, 200), description: String(opts.notes || '') }), fetched_at: now,\n        }];\n        return [{ json: { route: 'command', status: 200, response: ephemeral(`Queued ${opts.url} for evaluation.`), raw_postings } }];\n      }\n      return [{ json: { route: 'denied', status: 200, response: ephemeral(`Command /${i.data.name} is not available yet.`) } }];\n    }\n    if (i.type === 3) {\n      const parsed = parseCustomId(i.data && i.data.custom_id);\n      if (!parsed) return [{ json: { route: 'denied', status: 200, response: ephemeral('Unknown action.') } }];\n      return [{ json: { route: 'component', parsed, user_id: String(user.id), approvers } }];\n    }\n    return [{ json: { route: 'denied', status: 200, response: ephemeral('Unsupported interaction.') } }];"
       },
       "id": "4ce8e807-a5e6-87f2-13a0-c652671b7d55",
       "name": "Verify & parse",
@@ -119,6 +119,27 @@
               },
               "renameOutput": true,
               "outputKey": "command"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "research",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "research"
             }
           ]
         },
@@ -194,6 +215,46 @@
     },
     {
       "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "70-research-commands"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "b4cd120c-f304-9daf-537d-ea0122f7a722",
+      "name": "Research commands",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1920,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.response) }}",
+        "options": {
+          "responseCode": "={{ $json.status || 200 }}"
+        }
+      },
+      "id": "d95e7f7d-4264-6f4d-2213-bff59b42cc3d",
+      "name": "Respond (research)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2160,
+        800
+      ]
+    },
+    {
+      "parameters": {
         "resource": "row",
         "operation": "get",
         "dataTableId": {
@@ -218,7 +279,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        1920,
+        2400,
         0
       ],
       "alwaysOutputData": true
@@ -249,7 +310,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        2160,
+        2640,
         0
       ],
       "alwaysOutputData": true
@@ -265,7 +326,7 @@
       "type": "n8n-nodes-base.readWriteFile",
       "typeVersion": 1,
       "position": [
-        2400,
+        2880,
         0
       ],
       "alwaysOutputData": true,
@@ -281,7 +342,7 @@
       "type": "n8n-nodes-base.extractFromFile",
       "typeVersion": 1,
       "position": [
-        2640,
+        3120,
         0
       ],
       "alwaysOutputData": true,
@@ -290,14 +351,14 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// @shared discord-verify\n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- BEGIN SHARED discord-verify ----\nconst __dcrypto = require('crypto');\nconst ED25519_SPKI_PREFIX = '302a300506032b6570032100';\n\n/**\n * @param {string} publicKeyHex Discord application public key (hex, 32 bytes)\n * @param {string} signatureHex X-Signature-Ed25519 header\n * @param {string} timestamp    X-Signature-Timestamp header\n * @param {string|Buffer} rawBody exact request body bytes\n * @param {number} [nowSec]     for tests; rejects timestamps older/newer than 5 min\n */\nfunction verifyDiscordSignature(publicKeyHex, signatureHex, timestamp, rawBody, nowSec) {\n  try {\n    if (!publicKeyHex || !signatureHex || !timestamp) return false;\n    const now = typeof nowSec === 'number' ? nowSec : Math.floor(Date.now() / 1000);\n    if (Math.abs(now - Number(timestamp)) > 300) return false;\n    const key = __dcrypto.createPublicKey({\n      key: Buffer.from(ED25519_SPKI_PREFIX + publicKeyHex, 'hex'),\n      format: 'der',\n      type: 'spki',\n    });\n    const msg = Buffer.concat([Buffer.from(String(timestamp)), Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(String(rawBody))]);\n    return __dcrypto.verify(null, msg, key, Buffer.from(signatureHex, 'hex'));\n  } catch (e) {\n    return false;\n  }\n}\n\nconst ACTIONS = ['submit', 'confirm_submit', 'open_link', 'mark_applied', 'reject', 'snooze', 'regenerate', 'retry'];\n\nfunction buildCustomId(action, approvalId, nonce) {\n  if (!ACTIONS.includes(action)) throw new Error(`unknown action ${action}`);\n  const id = `act:${action}:${approvalId}:${nonce}`;\n  if (id.length > 100) throw new Error('custom_id exceeds 100 chars');\n  return id;\n}\n\nfunction parseCustomId(customId) {\n  const m = /^act:([a-z_]+):([A-Za-z0-9-]+):([A-Za-z0-9]+)$/.exec(String(customId || ''));\n  if (!m || !ACTIONS.includes(m[1])) return null;\n  return { action: m[1], approval_id: m[2], nonce: m[3] };\n}\n\n/** Returns an error string, or '' when the approval may be acted on. */\nfunction checkApproval(approval, parsed, userId, approverIds, nowIso) {\n  if (!approverIds.includes(String(userId))) return 'not_authorized';\n  if (!approval) return 'unknown_approval';\n  if (approval.nonce !== parsed.nonce) return 'stale_nonce';\n  if (parsed.action === 'retry') {\n    if (approval.status !== 'failed') return `bad_status:${approval.status}`;\n  } else if (approval.status !== 'pending') {\n    return `bad_status:${approval.status}`;\n  }\n  if (approval.expires_at && new Date(approval.expires_at) < new Date(nowIso || Date.now())) return 'expired';\n  return '';\n}\n// ---- END SHARED discord-verify ----\n\n// ---- node logic ----\n    const crypto = require('crypto');\n    const v = $('Verify & parse').first().json;\n    const approval = $('Get approval').all().map((i) => i.json).find((a) => a.approval_id === v.parsed.approval_id) || null;\n    const proposal = $('Get proposal').all().map((i) => i.json).find((p) => p.proposal_id) || {};\n    const proposalText = String(($input.first() && $input.first().json.data) || '');\n    const now = new Date().toISOString();\n    const ephemeral = (content, components) => ({ type: 4, data: { content, flags: 64, components: components || [], allowed_mentions: { parse: [] } } });\n    const update = (content) => ({ type: 7, data: { content, components: [], allowed_mentions: { parse: [] } } });\n    const err = checkApproval(approval, v.parsed, v.user_id, v.approvers, now);\n    if (err) return [{ json: { response: ephemeral(`Cannot act on this item: ${err}.`), next: 'none', approval_update: null, posting_update: null } }];\n    const keep = { status: approval.status, action: approval.action, nonce: approval.nonce, decided_by: approval.decided_by, decided_at: approval.decided_at || null, snooze_until: approval.snooze_until || null };\n    const decided = (status, action) => ({ ...keep, status, action, nonce: crypto.randomBytes(9).toString('hex'), decided_by: v.user_id, decided_at: now });\n    const who = `<@${v.user_id}>`;\n    switch (v.parsed.action) {\n      case 'submit': {\n        const bid = proposal.bid_amount ? `\\n**Bid:** ${proposal.bid_amount} ${proposal.bid_currency}${proposal.bid_period_days ? ` · ${proposal.bid_period_days} days` : ''}` : '';\n        const preview = `**This exact proposal will be submitted:**${bid}\\n>>> ${proposalText.slice(0, 1600) || '(proposal file not found)'}`;\n        const confirm = [{ type: 1, components: [{ type: 2, style: 4, label: 'Confirm submit', custom_id: buildCustomId('confirm_submit', approval.approval_id, approval.nonce) }] }];\n        return [{ json: { response: ephemeral(preview, proposalText ? confirm : []), next: 'none', approval_update: null, posting_update: null } }];\n      }\n      case 'confirm_submit':\n        return [{ json: { response: update(`:hourglass: Submitting — approved by ${who}.`), next: 'execute', approval_update: decided('approved', 'submit'), posting_update: { status: 'approved', status_reason: '', updated_at: now } } }];\n      case 'retry':\n        return [{ json: { response: ephemeral(':repeat: Retrying submission.'), next: 'execute', approval_update: decided('approved', 'submit'), posting_update: { status: 'approved', status_reason: 'retry', updated_at: now } } }];\n      case 'mark_applied':\n        return [{ json: { response: update(`:white_check_mark: Marked as applied by ${who}.`), next: 'none', approval_update: decided('executed', 'open_link'), posting_update: { status: 'applied_manually', status_reason: '', updated_at: now } } }];\n      case 'reject':\n        return [{ json: { response: update(`:x: Rejected by ${who}.`), next: 'none', approval_update: decided('rejected', 'reject'), posting_update: { status: 'rejected', status_reason: `rejected_by:${v.user_id}`, updated_at: now } } }];\n      case 'snooze':\n        return [{ json: { response: update(`:zzz: Snoozed for 24 h by ${who}.`), next: 'none', approval_update: { ...keep, action: 'snooze', snooze_until: new Date(Date.now() + 86400000).toISOString() }, posting_update: null } }];\n      case 'regenerate':\n        return [{ json: { response: update(`:arrows_counterclockwise: Regenerating — requested by ${who}.`), next: 'regenerate', approval_update: decided('expired', 'regenerate'), posting_update: { status: 'evaluating', status_reason: 'regenerate', updated_at: now } } }];\n      default:\n        return [{ json: { response: ephemeral('Unsupported action.'), next: 'none', approval_update: null, posting_update: null } }];\n    }"
+        "jsCode": "// @shared discord-verify\n// Generated: edit n8n/code/*.js or scripts/build-workflows.mjs, not this node.\n// ---- BEGIN SHARED discord-verify ----\nconst __dcrypto = require('crypto');\nconst ED25519_SPKI_PREFIX = '302a300506032b6570032100';\n\n/**\n * @param {string} publicKeyHex Discord application public key (hex, 32 bytes)\n * @param {string} signatureHex X-Signature-Ed25519 header\n * @param {string} timestamp    X-Signature-Timestamp header\n * @param {string|Buffer} rawBody exact request body bytes\n * @param {number} [nowSec]     for tests; rejects timestamps older/newer than 5 min\n */\nfunction verifyDiscordSignature(publicKeyHex, signatureHex, timestamp, rawBody, nowSec) {\n  try {\n    if (!publicKeyHex || !signatureHex || !timestamp) return false;\n    const now = typeof nowSec === 'number' ? nowSec : Math.floor(Date.now() / 1000);\n    if (Math.abs(now - Number(timestamp)) > 300) return false;\n    const key = __dcrypto.createPublicKey({\n      key: Buffer.from(ED25519_SPKI_PREFIX + publicKeyHex, 'hex'),\n      format: 'der',\n      type: 'spki',\n    });\n    const msg = Buffer.concat([Buffer.from(String(timestamp)), Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(String(rawBody))]);\n    return __dcrypto.verify(null, msg, key, Buffer.from(signatureHex, 'hex'));\n  } catch (e) {\n    return false;\n  }\n}\n\nconst ACTIONS = [\n  'submit', 'confirm_submit', 'open_link', 'mark_applied', 'reject', 'snooze', 'regenerate', 'retry',\n  // lead research (docs/architecture/11-lead-research.md)\n  'approve_research', 'reject_research', 'approve_lead', 'reject_lead', 'more_research',\n  'approve_brief', 'reject_brief', 'approve_outreach', 'reject_outreach',\n];\n\nfunction buildCustomId(action, approvalId, nonce) {\n  if (!ACTIONS.includes(action)) throw new Error(`unknown action ${action}`);\n  const id = `act:${action}:${approvalId}:${nonce}`;\n  if (id.length > 100) throw new Error('custom_id exceeds 100 chars');\n  return id;\n}\n\nfunction parseCustomId(customId) {\n  const m = /^act:([a-z_]+):([A-Za-z0-9-]+):([A-Za-z0-9]+)$/.exec(String(customId || ''));\n  if (!m || !ACTIONS.includes(m[1])) return null;\n  return { action: m[1], approval_id: m[2], nonce: m[3] };\n}\n\n/** Returns an error string, or '' when the approval may be acted on. */\nfunction checkApproval(approval, parsed, userId, approverIds, nowIso) {\n  if (!approverIds.includes(String(userId))) return 'not_authorized';\n  if (!approval) return 'unknown_approval';\n  if (approval.nonce !== parsed.nonce) return 'stale_nonce';\n  if (parsed.action === 'retry') {\n    if (approval.status !== 'failed') return `bad_status:${approval.status}`;\n  } else if (approval.status !== 'pending') {\n    return `bad_status:${approval.status}`;\n  }\n  if (approval.expires_at && new Date(approval.expires_at) < new Date(nowIso || Date.now())) return 'expired';\n  return '';\n}\n// ---- END SHARED discord-verify ----\n\n// ---- node logic ----\n    const crypto = require('crypto');\n    const v = $('Verify & parse').first().json;\n    const approval = $('Get approval').all().map((i) => i.json).find((a) => a.approval_id === v.parsed.approval_id) || null;\n    const proposal = $('Get proposal').all().map((i) => i.json).find((p) => p.proposal_id) || {};\n    const proposalText = String(($input.first() && $input.first().json.data) || '');\n    const now = new Date().toISOString();\n    const ephemeral = (content, components) => ({ type: 4, data: { content, flags: 64, components: components || [], allowed_mentions: { parse: [] } } });\n    const update = (content) => ({ type: 7, data: { content, components: [], allowed_mentions: { parse: [] } } });\n    const err = checkApproval(approval, v.parsed, v.user_id, v.approvers, now);\n    if (err) return [{ json: { response: ephemeral(`Cannot act on this item: ${err}.`), next: 'none', approval_update: null, posting_update: null } }];\n    const keep = { status: approval.status, action: approval.action, nonce: approval.nonce, decided_by: approval.decided_by, decided_at: approval.decided_at || null, snooze_until: approval.snooze_until || null };\n    const decided = (status, action) => ({ ...keep, status, action, nonce: crypto.randomBytes(9).toString('hex'), decided_by: v.user_id, decided_at: now });\n    const who = `<@${v.user_id}>`;\n    switch (v.parsed.action) {\n      case 'submit': {\n        const bid = proposal.bid_amount ? `\\n**Bid:** ${proposal.bid_amount} ${proposal.bid_currency}${proposal.bid_period_days ? ` · ${proposal.bid_period_days} days` : ''}` : '';\n        const preview = `**This exact proposal will be submitted:**${bid}\\n>>> ${proposalText.slice(0, 1600) || '(proposal file not found)'}`;\n        const confirm = [{ type: 1, components: [{ type: 2, style: 4, label: 'Confirm submit', custom_id: buildCustomId('confirm_submit', approval.approval_id, approval.nonce) }] }];\n        return [{ json: { response: ephemeral(preview, proposalText ? confirm : []), next: 'none', approval_update: null, posting_update: null } }];\n      }\n      case 'confirm_submit':\n        return [{ json: { response: update(`:hourglass: Submitting — approved by ${who}.`), next: 'execute', approval_update: decided('approved', 'submit'), posting_update: { status: 'approved', status_reason: '', updated_at: now } } }];\n      case 'retry':\n        return [{ json: { response: ephemeral(':repeat: Retrying submission.'), next: 'execute', approval_update: decided('approved', 'submit'), posting_update: { status: 'approved', status_reason: 'retry', updated_at: now } } }];\n      case 'mark_applied':\n        return [{ json: { response: update(`:white_check_mark: Marked as applied by ${who}.`), next: 'none', approval_update: decided('executed', 'open_link'), posting_update: { status: 'applied_manually', status_reason: '', updated_at: now } } }];\n      case 'reject':\n        return [{ json: { response: update(`:x: Rejected by ${who}.`), next: 'none', approval_update: decided('rejected', 'reject'), posting_update: { status: 'rejected', status_reason: `rejected_by:${v.user_id}`, updated_at: now } } }];\n      case 'snooze':\n        return [{ json: { response: update(`:zzz: Snoozed for 24 h by ${who}.`), next: 'none', approval_update: { ...keep, action: 'snooze', snooze_until: new Date(Date.now() + 86400000).toISOString() }, posting_update: null } }];\n      case 'regenerate':\n        return [{ json: { response: update(`:arrows_counterclockwise: Regenerating — requested by ${who}.`), next: 'regenerate', approval_update: decided('expired', 'regenerate'), posting_update: { status: 'evaluating', status_reason: 'regenerate', updated_at: now } } }];\n      default:\n        return [{ json: { response: ephemeral('Unsupported action.'), next: 'none', approval_update: null, posting_update: null } }];\n    }"
       },
       "id": "f02e3bdd-c86f-a600-db3e-b2edb25a8e24",
       "name": "Decide action",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2880,
+        3360,
         0
       ]
     },
@@ -314,7 +375,7 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        3120,
+        3600,
         0
       ]
     },
@@ -345,7 +406,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        3360,
+        3840,
         0
       ]
     },
@@ -444,7 +505,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        3600,
+        4080,
         200
       ]
     },
@@ -475,7 +536,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
       "position": [
-        3840,
+        4320,
         0
       ]
     },
@@ -544,7 +605,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        4080,
+        4560,
         200
       ]
     },
@@ -603,7 +664,7 @@
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3,
       "position": [
-        4320,
+        4800,
         0
       ]
     },
@@ -617,7 +678,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        4560,
+        5040,
         200
       ]
     },
@@ -640,7 +701,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "position": [
-        4800,
+        5280,
         200
       ]
     },
@@ -654,7 +715,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        5040,
+        5520,
         400
       ]
     },
@@ -677,7 +738,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "position": [
-        5280,
+        5760,
         400
       ]
     }
@@ -745,7 +806,25 @@
         ],
         [
           {
+            "node": "Research commands",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Respond (simple)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Research commands": {
+      "main": [
+        [
+          {
+            "node": "Respond (research)",
             "type": "main",
             "index": 0
           }

@@ -28,7 +28,7 @@ Start with [docs/architecture/00-overview.md](docs/architecture/00-overview.md).
 | [08 Security](docs/architecture/08-security-credentials.md) | Credential rules, threat model |
 | [09 Deployment & ops](docs/architecture/09-deployment-ops.md) | Compose, env, backups, monitoring |
 | [10 Roadmap](docs/architecture/10-roadmap.md) | Phases, scaffold status, open questions |
-| [11 Lead research](docs/architecture/11-lead-research.md) | Proposed outbound lead-research extension (draft, spec partly missing) |
+| [11 Lead research](docs/architecture/11-lead-research.md) | Outbound lead research: Gemini Deep Research campaigns, evidence-backed leads, briefs (workflows 70–77) |
 
 ## Repository layout
 
@@ -43,6 +43,8 @@ n8n/workflows/                              GENERATED importable workflows. Do n
 scripts/build-workflows.mjs                 Workflow definitions → n8n/workflows/*.json
 scripts/n8n-bootstrap.mjs                   One-shot compose service: owner, OpenClaw credential, then n8n-sync
 scripts/n8n-sync.mjs                        Create tables + seeds, import workflows, link IDs (n8n public API)
+scripts/workflows/research.mjs              Lead-research workflows 70–77 (doc 11)
+config/discord-commands.json                Slash-command definitions; register with scripts/register-discord-commands.mjs
 scripts/validate-workflows.mjs, check-*.    CI checks
 ```
 
@@ -66,15 +68,17 @@ There are no npm dependencies. Node 20 or later is enough.
 
    | Credential name | Type | Used by |
    |---|---|---|
-   | `OpenClaw API` | Header Auth (`Authorization: Bearer <OPENCLAW_GATEWAY_TOKEN>`), **created automatically** | 20, 40 |
+   | `OpenClaw API` | Header Auth (`Authorization: Bearer <OPENCLAW_GATEWAY_TOKEN>`), **created automatically** | 20, 40, 74, 75, 76 |
    | `Discord Bot (Authorization: Bot …)` | Header Auth (`Authorization: Bot <token>`) | 00, 01, 20, 40, 60, 90 |
    | `Job Alerts Mailbox (Gmail OAuth2)` | Gmail OAuth2 (dedicated mailbox) | 20 |
    | `Intake Webhook (Header Auth)` | Header Auth (any header name + random secret) | 25 |
    | `Freelancer.com OAuth2` | OAuth2 API | 60 (Phase 2) |
    | `Upwork OAuth2` | OAuth2 API | Phase 3 |
+   | `Google Vertex AI (Service Account)` | Google Service Account API, scope `https://www.googleapis.com/auth/cloud-platform` (Vertex AI user role on the research project) | 72, 73 (lead research) |
+   | `Research Command Webhook (Header Auth)` | Header Auth (any header name + random secret); only if OpenClaw should propose research | 70 |
 
-5. Fill in the `settings` Data Table. Replace every `REPLACE_…` value: Discord channel IDs, approver IDs, application public key, Gmail label ID and Freelancer bidder ID.
-6. Discord developer portal: set **Interactions Endpoint URL** to `https://<host>/webhook/discord/interactions` and register the `/addjob` command (options `url` required, `title`, `notes`).
+5. Fill in the `settings` Data Table. Replace every `REPLACE_…` value: Discord channel IDs, approver IDs, application public key, Gmail label ID and Freelancer bidder ID. For lead research also set `discord_owner_ids`, `discord_guild_ids`, `discord_command_channel_ids`, `discord_channel_leads` and `research_gcp_project`, and review the budget rows (`research_*_usd`). Research commands are refused until the server/channel allowlists are filled.
+6. Discord developer portal: set **Interactions Endpoint URL** to `https://<host>/webhook/discord/interactions` and register the slash commands from `config/discord-commands.json`: `DISCORD_APP_ID=… DISCORD_GUILD_ID=… DISCORD_BOT_TOKEN=… node scripts/register-discord-commands.mjs` (run it on your own machine; the token is used for that call only).
 7. Run `docker compose run --rm n8n-bootstrap` once more so the error handler is published and linked, then publish the workflows. Then set `enabled = true` on sources in the `sources` Data Table one at a time, starting with `himalayas`.
 8. Submissions stay **dry runs** until `settings.dry_run_submissions = false` *and* `sources.allow_submit = true` for that source.
 

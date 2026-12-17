@@ -1,0 +1,301 @@
+[
+  {
+    "type": 1,
+    "dm_permission": false,
+    "name": "addjob",
+    "description": "Queue a job/project URL for evaluation",
+    "options": [
+      {
+        "type": 3,
+        "name": "url",
+        "description": "Official https link",
+        "required": true
+      },
+      {
+        "type": 3,
+        "name": "title",
+        "description": "Title",
+        "required": false
+      },
+      {
+        "type": 3,
+        "name": "notes",
+        "description": "Public details you pasted",
+        "required": false
+      }
+    ]
+  },
+  {
+    "type": 1,
+    "dm_permission": false,
+    "name": "research",
+    "description": "Propose a Deep Research campaign (needs approval before it runs)",
+    "options": [
+      {
+        "type": 3,
+        "name": "objective",
+        "description": "Market and need to research (≥15 chars)",
+        "required": true
+      },
+      {
+        "type": 3,
+        "name": "industries",
+        "description": "Industries",
+        "required": false
+      },
+      {
+        "type": 3,
+        "name": "geographies",
+        "description": "Geographies",
+        "required": false
+      },
+      {
+        "type": 3,
+        "name": "icp",
+        "description": "Ideal customer profile",
+        "required": false
+      },
+      {
+        "type": 3,
+        "name": "name",
+        "description": "Short name",
+        "required": false
+      },
+      {
+        "type": 10,
+        "name": "cost_ceiling",
+        "description": "Cost ceiling in USD",
+        "required": false
+      }
+    ]
+  },
+  {
+    "type": 1,
+    "dm_permission": false,
+    "name": "research-status",
+    "description": "Show research campaigns",
+    "options": [
+      {
+        "type": 3,
+        "name": "campaign_id",
+        "description": "Campaign id (C-…)",
+        "required": false
+      }
+    ]
+  },
+  {
+    "type": 1,
+    "dm_permission": false,
+    "name": "research-cancel",
+    "description": "Cancel a research campaign (owner)",
+    "options": [
+      {
+        "type": 3,
+        "name": "campaign_id",
+        "description": "Campaign id (C-…)",
+        "required": true
+      }
+    ]
+  },
+  {
+    "type": 1,
+    "dm_permission": false,
+    "name": "leads",
+    "description": "List leads",
+    "options": [
+      {
+        "type": 4,
+        "name": "min_score",
+        "description": "Minimum score",
+        "required": false,
+        "min_value": 0,
+        "max_value": 100
+      },
+      {
+        "type": 3,
+        "name": "campaign_id",
+        "description": "Campaign id",
+        "required": false
+      },
+      {
+        "type": 3,
+        "name": "band",
+        "description": "Band",
+        "required": false,
+        "choices": [
+          {
+            "name": "high_priority",
+            "value": "high_priority"
+          },
+          {
+            "name": "review",
+            "value": "review"
+          },
+          {
+            "name": "research_only",
+            "value": "research_only"
+          },
+          {
+            "name": "rejected",
+            "value": "rejected"
+          },
+          {
+            "name": "quarantined",
+            "value": "quarantined"
+          }
+        ]
+      },
+      {
+        "type": 3,
+        "name": "status",
+        "description": "Status",
+        "required": false
+      }
+    ]
+  },
+  {
+    "type": 1,
+    "dm_permission": false,
+    "name": "lead",
+    "description": "Work with one lead",
+    "options": [
+      {
+        "type": 1,
+        "name": "evidence",
+        "description": "Show cited evidence",
+        "options": [
+          {
+            "type": 3,
+            "name": "lead_id",
+            "description": "Lead id (L-…)",
+            "required": true
+          }
+        ]
+      },
+      {
+        "type": 1,
+        "name": "approve",
+        "description": "Approve a lead (reviewer)",
+        "options": [
+          {
+            "type": 3,
+            "name": "lead_id",
+            "description": "Lead id (L-…)",
+            "required": true
+          }
+        ]
+      },
+      {
+        "type": 1,
+        "name": "reject",
+        "description": "Reject a lead (reviewer)",
+        "options": [
+          {
+            "type": 3,
+            "name": "lead_id",
+            "description": "Lead id (L-…)",
+            "required": true
+          },
+          {
+            "type": 3,
+            "name": "reason",
+            "description": "Reason",
+            "required": true
+          }
+        ]
+      },
+      {
+        "type": 1,
+        "name": "research-more",
+        "description": "Propose follow-up research (needs approval)",
+        "options": [
+          {
+            "type": 3,
+            "name": "lead_id",
+            "description": "Lead id (L-…)",
+            "required": true
+          },
+          {
+            "type": 3,
+            "name": "focus",
+            "description": "What to verify",
+            "required": false
+          },
+          {
+            "type": 10,
+            "name": "cost_ceiling",
+            "description": "Cost ceiling in USD",
+            "required": false
+          }
+        ]
+      },
+      {
+        "type": 1,
+        "name": "build-appwithai",
+        "description": "Build the AppWithAI brief (owner)",
+        "options": [
+          {
+            "type": 3,
+            "name": "lead_id",
+            "description": "Lead id (L-…)",
+            "required": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "type": 1,
+    "dm_permission": false,
+    "name": "outreach",
+    "description": "Outreach drafts (owner)",
+    "options": [
+      {
+        "type": 1,
+        "name": "draft",
+        "description": "Draft outreach for an approved brief",
+        "options": [
+          {
+            "type": 3,
+            "name": "lead_id",
+            "description": "Lead id (L-…)",
+            "required": true
+          }
+        ]
+      },
+      {
+        "type": 1,
+        "name": "send",
+        "description": "Send an approved draft (disabled initially)",
+        "options": [
+          {
+            "type": 3,
+            "name": "lead_id",
+            "description": "Lead id (L-…)",
+            "required": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "type": 1,
+    "dm_permission": false,
+    "name": "system",
+    "description": "Pause or resume the system (owner)",
+    "options": [
+      {
+        "type": 1,
+        "name": "pause",
+        "description": "Stop schedules, research starts and external actions",
+        "options": []
+      },
+      {
+        "type": 1,
+        "name": "resume",
+        "description": "Resume",
+        "options": []
+      }
+    ]
+  }
+]

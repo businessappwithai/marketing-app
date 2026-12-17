@@ -11,6 +11,6 @@
     "test": "node --test n8n/code/test/*.test.js",
     "build:workflows": "node scripts/build-workflows.mjs",
     "validate": "node scripts/validate-workflows.mjs && bash scripts/check-no-secrets.sh",
-    "check": "npm test && npm run validate"
+    "check": "npm test && npm run validate && node scripts/register-discord-commands.mjs --dry-run"
   }
 }

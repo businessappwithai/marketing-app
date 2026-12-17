@@ -5,7 +5,8 @@
 /* eslint-disable no-undef */
 import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Workflow, CRED, ROOT } from './lib/wf.mjs';
+import { Workflow, CRED, ROOT, TABLE_KEYS } from './lib/wf.mjs';
+import { buildResearchWorkflows } from './workflows/research.mjs';
 
 const OUT = join(ROOT, 'n8n', 'workflows');
 const schema = (f) => JSON.parse(readFileSync(join(ROOT, 'openclaw', 'schemas', f), 'utf8'));
@@ -57,6 +58,8 @@ const workflows = [];
   w.dtGet('Get company boards', 'company_boards', [['enabled', 'isTrue']], { executeOnce: true });
   w.code('Plan runs', [], async function () {
     const now = Date.now();
+    const S = Object.fromEntries($('Get settings').all().map((i) => [i.json.setting_key, String(i.json.value ?? '')]));
+    if (S.system_paused === 'true') return []; // /system pause stops scheduled work
     const boards = $('Get company boards').all().map((i) => i.json).filter((b) => b.board_id);
     const out = [];
     for (const { json: s } of $('Get sources').all()) {
@@ -769,7 +772,7 @@ function adapterTrigger(w) {
     return [{ json: { headers: $input.first().json.headers, raw_b64: raw.toString('base64') } }];
   });
   w.dtGet('Get settings', 'settings', [], { executeOnce: true });
-  w.code('Verify & parse', ['discord-verify'], async function () {
+  w.code('Verify & parse', ['discord-verify', 'leads'], async function () {
     const S = Object.fromEntries($('Get settings').all().map((i) => [i.json.setting_key, String(i.json.value ?? '')]));
     const c = $('Capture raw body').first().json;
     const raw = Buffer.from(c.raw_b64, 'base64');
@@ -781,7 +784,15 @@ function adapterTrigger(w) {
     const user = (i.member && i.member.user) || i.user || {};
     const approvers = String(S.discord_approver_ids || '').split(',').map((x) => x.trim()).filter(Boolean);
     const ephemeral = (content) => ({ type: 4, data: { content, flags: 64, allowed_mentions: { parse: [] } } });
-    if (!approvers.includes(String(user.id))) return [{ json: { route: 'denied', status: 200, response: ephemeral('You are not authorized to act on job approvals.') } }];
+    const allowed = approvers.includes(String(user.id)) || hasRole(user.id, S.discord_owner_ids);
+    if (!allowed) return [{ json: { route: 'denied', status: 200, response: ephemeral('You are not authorized to act on job approvals.') } }];
+    // Lead-research commands and buttons are decided by workflow 70 (same verification above).
+    const interaction = { id: i.id, guild_id: i.guild_id || '', channel_id: i.channel_id || (i.channel && i.channel.id) || '', data: i.data };
+    if (i.type === 2 && RESEARCH_COMMANDS.includes(i.data && i.data.name)) return [{ json: { route: 'research', kind: 'command', interaction, user_id: String(user.id) } }];
+    if (i.type === 3) {
+      const rp = parseCustomId(i.data && i.data.custom_id);
+      if (rp && RESEARCH_ACTIONS.includes(rp.action)) return [{ json: { route: 'research', kind: 'component', parsed: rp, interaction, user_id: String(user.id) } }];
+    }
     if (i.type === 2) {
       const opts = Object.fromEntries(((i.data && i.data.options) || []).map((o) => [o.name, o.value]));
       if (i.data.name === 'addjob' && /^https:\/\//.test(opts.url || '')) {
@@ -802,11 +813,13 @@ function adapterTrigger(w) {
     return [{ json: { route: 'denied', status: 200, response: ephemeral('Unsupported interaction.') } }];
   });
   const r = (v) => ({ conditions: { options: { caseSensitive: true, typeValidation: 'strict' }, combinator: 'and', conditions: [{ leftValue: '={{ $json.route }}', rightValue: v, operator: { type: 'string', operation: 'equals' } }] }, renameOutput: true, outputKey: v });
-  w.add('Route', 'n8n-nodes-base.switch', 3, { rules: { values: ['component', 'command'].map(r) }, options: { fallbackOutput: 'extra' } });
+  w.add('Route', 'n8n-nodes-base.switch', 3, { rules: { values: ['component', 'command', 'research'].map(r) }, options: { fallbackOutput: 'extra' } });
   const respond = (name, lane) => w.add(name, 'n8n-nodes-base.respondToWebhook', 1.1, { respondWith: 'json', responseBody: '={{ JSON.stringify($json.response) }}', options: { responseCode: '={{ $json.status || 200 }}' } }, { lane });
   respond('Respond (simple)', 3);
   respond('Respond (command)', 2);
   w.execWf('Queue manual job', '30-normalize-dedupe', { wait: false }, { lane: 2 });
+  w.execWf('Research commands', '70-research-commands', { wait: true }, { lane: 4 });
+  respond('Respond (research)', 4);
   w.dtGet('Get approval', 'approvals', [['approval_id', 'eq', '={{ $json.parsed.approval_id }}']], { lane: 0 });
   w.dtGet('Get proposal', 'proposals', [['proposal_id', 'eq', '={{ $json.proposal_id }}']], { lane: 0 });
   w.add('Read proposal text', 'n8n-nodes-base.readWriteFile', 1, { operation: 'read', fileSelector: "={{ $json.proposal_text_path || '/nonexistent' }}", options: {} }, { lane: 0, alwaysOutputData: true, onError: 'continueRegularOutput' });
@@ -870,7 +883,9 @@ function adapterTrigger(w) {
   w.chain('Discord webhook', 'Capture raw body', 'Get settings', 'Verify & parse', 'Route');
   w.connect('Route', 'Get approval', 0);
   w.connect('Route', 'Respond (command)', 1);
-  w.connect('Route', 'Respond (simple)', 2);
+  w.connect('Route', 'Research commands', 2);
+  w.connect('Route', 'Respond (simple)', 3);
+  w.chain('Research commands', 'Respond (research)');
   w.chain('Respond (command)', 'Queue manual job');
   w.chain('Get approval', 'Get proposal', 'Read proposal text', 'Extract text', 'Decide action', 'Respond (component)', 'Approval change?');
   w.connect('Approval change?', 'Update approval', 0);
@@ -910,6 +925,7 @@ function adapterTrigger(w) {
     const prior = $('Get prior actions').all().map((i) => i.json).filter((a) => a.action_id);
     const block = (reason) => [{ json: { route: 'blocked', reason } }];
     // Defence in depth: never trust the caller.
+    if (S.system_paused === 'true') return block('system_paused');
     if (!approval.approval_id) return block('approval_not_found');
     if (approval.status !== 'approved' || approval.action !== 'submit') return block(`approval_status:${approval.status}/${approval.action}`);
     if (approval.expires_at && new Date(approval.expires_at) < new Date()) return block('approval_expired');
@@ -1010,6 +1026,16 @@ function adapterTrigger(w) {
   w.dtDelete('Delete archived postings', 'postings', [['posting_key', 'eq', '={{ $json.posting_key }}']]);
   w.dtDelete('Delete old runs', 'runs', [['started_at', 'lt', '={{ new Date(Date.now() - 14 * 86400000).toISOString() }}']], { executeOnce: true, alwaysOutputData: true });
   w.dtDelete('Delete old email records', 'email_messages', [['received_at', 'lt', '={{ new Date(Date.now() - 90 * 86400000).toISOString() }}']], { executeOnce: true, alwaysOutputData: true });
+  // Lead research (doc 11 §14): reports, leads and their evidence past retention_until (settings.lead_retention_days).
+  // Leads that reached approved/brief/outreach stages are kept until a person decides otherwise.
+  w.dtDelete('Delete expired research reports', 'research_reports', [['retention_until', 'lt', '={{ new Date().toISOString() }}']], { executeOnce: true, alwaysOutputData: true });
+  w.dtGet('Get expired leads', 'leads', [['retention_until', 'lt', '={{ new Date().toISOString() }}']], { executeOnce: true });
+  w.code('Expired lead ids', [], async function () {
+    const keep = ['approved', 'brief_building', 'brief_ready', 'brief_approved'];
+    return $('Get expired leads').all().map((i) => i.json).filter((l) => l.lead_id && !keep.includes(l.status)).map((l) => ({ json: { lead_id: l.lead_id } }));
+  });
+  w.dtDelete('Delete expired lead evidence', 'lead_evidence', [['lead_id', 'eq', '={{ $json.lead_id }}']], { alwaysOutputData: false });
+  w.dtDelete('Delete expired leads', 'leads', [['lead_id', 'eq', "={{ $('Expired lead ids').item.json.lead_id }}"]]);
   w.dtGet('Get pending approvals', 'approvals', [['status', 'eq', 'pending']], { executeOnce: true });
   w.code('Expired approvals', [], async function () {
     const now = new Date();
@@ -1021,16 +1047,22 @@ function adapterTrigger(w) {
   w.code('Summary', [], async function () {
     const archived = $('Archive batch').first().json.count;
     const expired = $('Expired approvals').all().length;
-    return [{ json: { discord: { content: `:broom: Retention: archived ${archived} postings, expired ${expired} approvals. Old runs (14 d) and email records (90 d) pruned. Data Table size: check Settings → Data tables (alert at 70 %).`, allowed_mentions: { parse: [] } } } }];
+    return [{ json: { discord: { content: `:broom: Retention: archived ${archived} postings, expired ${expired} approvals. Old runs (14 d), email records (90 d) and research data past retention pruned. Data Table size: check Settings → Data tables (alert at 70 %).`, allowed_mentions: { parse: [] } } } }];
   }, { executeOnce: true });
   w.discord('Post to #job-ops', SETTING('discord_channel_ops'), "$json.discord");
 
   w.chain('Daily 02:40', 'Get settings', 'Get stale postings', 'Archive batch', 'Write archive', 'Keys to delete', 'Delete archived postings');
   w.chain('Write archive', 'Delete old runs', 'Delete old email records', 'Get pending approvals', 'Expired approvals', 'Expire approvals');
   w.connect('Get pending approvals', 'Summary');
+  w.chain('Delete old email records', 'Delete expired research reports', 'Get expired leads', 'Expired lead ids', 'Delete expired lead evidence', 'Delete expired leads');
   w.chain('Summary', 'Post to #job-ops');
   workflows.push(w);
 }
+
+// ============================================================================
+// 70–77 lead research (docs/architecture/11-lead-research.md)
+// ============================================================================
+workflows.push(...buildResearchWorkflows({ Workflow, CRED, schema, prompt, PROFILE, OC_CHAT, SETTING, TABLE_KEYS }));
 
 // ----------------------------------------------------------------------------
 mkdirSync(OUT, { recursive: true });

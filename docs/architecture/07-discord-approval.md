@@ -62,6 +62,8 @@ sequenceDiagram
 - `custom_id` format: `act:{action}:{approval_id}:{nonce}` (≤ 100 chars).
 - Submissions are a **two-step** confirm: the first click shows the exact proposal text that will be sent; only the confirm click executes.
 
+Lead-research slash commands and buttons (`approve_research`, `approve_lead`, `more_research`, `approve_brief`, `approve_outreach` and their rejects) pass the same verification here and are routed to `70-research-commands`. See [11 Lead research](11-lead-research.md#discord-commands-spec-10).
+
 ## Approval state machine
 
 ```mermaid

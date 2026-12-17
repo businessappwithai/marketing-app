@@ -113,6 +113,10 @@ stateDiagram-v2
 ### `settings`
 `setting_key` (key), `value`. **Non-secret** runtime configuration read by workflows: Discord channel and approver IDs, the Discord public key, the score threshold, the approval TTL, `dry_run_submissions`, the OpenClaw base URL, the Freelancer bidder ID and the Gmail label ID. Seeded from `config/seed/settings.csv`. This is needed because `N8N_BLOCK_ENV_ACCESS_IN_NODE=true` keeps env vars out of workflows. Secrets never go here.
 
+### Lead-research tables
+
+Ten more tables (`research_campaigns`, `research_interactions`, `research_reports`, `organizations`, `leads`, `lead_evidence`, `solution_hypotheses`, `outreach`, `audit_events`, plus new columns on `approvals`) are described in [11 Lead research](11-lead-research.md#data-model-spec-13). Research approvals share the `approvals` table and are marked by a non-empty `entity_type`.
+
 ## Identity & dedup keys
 
 ```
