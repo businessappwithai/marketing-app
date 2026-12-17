@@ -62,6 +62,7 @@ There are no npm dependencies. Node 20 or later is enough.
 ## Deploying
 
 1. `cp .env.example .env`, then fill it in (`openssl rand -hex 32` for the keys). Pick `OLLAMA_MODEL` to fit your RAM (see [runtime size](docs/architecture/09-deployment-ops.md#runtime-size)).
+   `openclaw/openclaw.json5` must be readable by uid 1000 (the gateway's user): `chmod 644 openclaw/openclaw.json5` if your checkout made it private.
 2. `docker compose up -d` starts **everything**: Postgres, Redis, n8n plus workers, Caddy, Ollama (it pulls the model), the OpenClaw gateway, and the one-shot `n8n-bootstrap`. Bootstrap creates the n8n owner from `.env`, stores the `OpenClaw API` credential, creates the Data Tables and seeds, and imports all workflows. Watch it with `docker compose logs -f n8n-bootstrap`.
 3. Re-run the bootstrap whenever you change prompts, schemas, the profile or the workflows: `docker compose run --rm n8n-bootstrap`.
 4. In the n8n UI, create the remaining **credentials** (by these exact names), then open each workflow once and select them:

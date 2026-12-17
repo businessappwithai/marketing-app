@@ -9,7 +9,7 @@
 //
 // Platform credentials (Discord bot, Gmail, Freelancer, Upwork, …) are NOT created here:
 // enter them in the n8n UI (Credentials). See README "Credentials".
-import { execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { ROOT } from './lib/wf.mjs';
 
@@ -21,8 +21,18 @@ const KEY_LABEL = 'compose-bootstrap';
 const OC_CRED = 'OpenClaw API';
 
 let cookie = '';
+// One retry when a pooled keep-alive socket was closed by n8n while we waited (UND_ERR_SOCKET / ECONNRESET).
+async function fetchRetry(url, init) {
+  try {
+    return await fetch(url, init);
+  } catch (e) {
+    if (!e.cause || !['UND_ERR_SOCKET', 'ECONNRESET', 'UND_ERR_CLOSED'].includes(e.cause.code)) throw e;
+    return fetch(url, init);
+  }
+}
+
 async function rest(method, path, body, { allow = [] } = {}) {
-  const res = await fetch(`${BASE}${path}`, {
+  const res = await fetchRetry(`${BASE}${path}`, {
     method,
     headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(cookie ? { Cookie: cookie } : {}), browser_id: 'compose-bootstrap' },
     body: body ? JSON.stringify(body) : undefined,
@@ -70,7 +80,7 @@ async function main() {
   const apiKey = created.rawApiKey || created.apiKey;
   const keyId = created.id;
   const api = async (method, path, body) => {
-    const res = await fetch(`${BASE}/api/v1${path}`, { method, headers: { 'X-N8N-API-KEY': apiKey, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    const res = await fetchRetry(`${BASE}/api/v1${path}`, { method, headers: { 'X-N8N-API-KEY': apiKey, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
     const text = await res.text();
     if (!res.ok) throw new Error(`${method} /api/v1${path} → ${res.status}: ${text.slice(0, 300)}`);
     return text ? JSON.parse(text) : {};
@@ -88,9 +98,14 @@ async function main() {
       console.log(`✓ credential "${OC_CRED}" created`);
     }
 
-    execFileSync(process.execPath, [join(ROOT, 'scripts', 'n8n-sync.mjs')], {
-      env: { ...process.env, N8N_API_URL: `${BASE}/api/v1`, N8N_API_KEY: apiKey },
-      stdio: 'inherit',
+    // Async child process: a blocking execFileSync would stall this event loop for minutes.
+    await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, [join(ROOT, 'scripts', 'n8n-sync.mjs')], {
+        env: { ...process.env, N8N_API_URL: `${BASE}/api/v1`, N8N_API_KEY: apiKey },
+        stdio: 'inherit',
+      });
+      child.on('error', reject);
+      child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`n8n-sync exited with code ${code}`))));
     });
   } finally {
     await rest('DELETE', `/rest/api-keys/${keyId}`, undefined, { allow: [404] });

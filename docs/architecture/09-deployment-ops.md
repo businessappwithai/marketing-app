@@ -31,7 +31,7 @@ Defined in [`docker-compose.yml`](../../docker-compose.yml). Sizing: see [Runtim
 | caddy | `caddy:2` | TLS (automatic HTTPS), routing, editor protection |
 | n8n | `n8nio/n8n` (pinned via `N8N_VERSION`) | Editor, webhooks, schedules (`EXECUTIONS_MODE=queue`) |
 | n8n-worker | same image, `command: worker` | Executes workflows; scale with `--scale n8n-worker=N` |
-| postgres | `postgres:16` | n8n DB + Data Tables |
+| postgres | `postgres:17` | n8n DB + Data Tables |
 | redis | `redis:7` | Bull queue |
 | n8n-bootstrap | `node:24-alpine`, one-shot | Owner account, "OpenClaw API" credential, Data Tables + seeds, workflow import (runs `scripts/n8n-bootstrap.mjs`) |
 | ollama | `ollama/ollama` | Serves the local open-weight model (`OLLAMA_MODEL`) |
@@ -93,7 +93,9 @@ Measured idle on n8n 2.50.15 + Postgres 16 + OpenClaw 2026.12.14 (Node 24). The 
 | ollama + `qwen3:1.7b` / `qwen3:4b` / `qwen3:8b` | ~2 / ~4 / ~6.5 GB | loaded while in use (`OLLAMA_KEEP_ALIVE=30m`) |
 | **Total with `qwen3:4b`, 1 worker** | **≈ 7–8 GB** | 2–4 vCPU. A 4B model on CPU takes about 1–3 min per evaluation |
 
-Disk: images ≈ 4–5 GB (n8n ≈ 1.6 GB, OpenClaw ≈ 1.5 GB, Ollama ≈ 1 GB) plus the model (2.6 GB for qwen3:4b), plus data, so about 15 GB minimum and 30 GB comfortable.
+Disk (measured with `docker compose up` on Docker 29): images ≈ 15.3 GB (Ollama ≈ 8.7 GB, it bundles GPU libraries; OpenClaw ≈ 2.9 GB; n8n ≈ 1.9 GB; Postgres ≈ 0.7 GB; the rest < 0.5 GB) plus the model (1.4 GB for qwen3:1.7b, 2.6 GB for qwen3:4b) plus data, so about **25 GB minimum and 40 GB comfortable**.
+
+Measured running (qwen3:1.7b loaded, one worker, idle): openclaw 1.44 GB · ollama 3.3 GB · n8n 0.52 GB · worker 0.34 GB · postgres 0.08 GB · redis + caddy 0.02 GB, ≈ 5.7 GB in total.
 
 ## Monitoring & error handling
 

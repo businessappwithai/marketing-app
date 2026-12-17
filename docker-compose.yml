@@ -5,6 +5,8 @@
 name: appwithai-jobs
 
 x-n8n-env: &n8n-env
+  # IPv4 explicitly: the default '::' fails on Docker networks without IPv6.
+  N8N_LISTEN_ADDRESS: 0.0.0.0
   DB_TYPE: postgresdb
   DB_POSTGRESDB_HOST: postgres
   DB_POSTGRESDB_PORT: 5432
@@ -57,7 +59,7 @@ services:
       - n8n
 
   postgres:
-    image: postgres:16
+    image: postgres:17
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
@@ -163,7 +165,7 @@ services:
   ollama-pull:
     image: ollama/ollama:${OLLAMA_VERSION}
     restart: "no"
-    entrypoint: ["ollama", "pull", "${OLLAMA_MODEL}"]
+    entrypoint: ["sh", "-c", "ollama show '${OLLAMA_MODEL}' >/dev/null 2>&1 && echo 'model ${OLLAMA_MODEL} present' || ollama pull '${OLLAMA_MODEL}'"]
     environment:
       OLLAMA_HOST: http://ollama:11434
     depends_on:
