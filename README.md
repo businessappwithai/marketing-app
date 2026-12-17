@@ -33,8 +33,8 @@ Start with [docs/architecture/00-overview.md](docs/architecture/00-overview.md).
 ## Repository layout
 
 ```
-docker-compose.yml, .env.example, caddy/    Self-hosted stack (n8n 2.50 queue mode, Postgres, Redis, OpenClaw, Ollama, Caddy)
-openclaw/openclaw.json5                     OpenClaw gateway config (chat-completions endpoint, tool-less `jobs` agent, Ollama model)
+docker-compose.yml, .env.example, caddy/    Self-hosted stack (n8n 2.50 queue mode, Postgres, Redis, OpenClaw, Caddy; optional Ollama)
+openclaw/openclaw.json5                     OpenClaw gateway config (chat-completions endpoint, tool-less `jobs` agent, OpenAI or local model)
 config/data-tables.json, config/seed/       Data Table definitions and seed rows (sources, filters, routes, settings)
 config/appwithai-profile.md                 AppWithAI capability profile sent to OpenClaw (fill in the TODOs)
 openclaw/prompts, openclaw/schemas          OpenClaw prompts and strict JSON response schemas
@@ -61,8 +61,9 @@ There are no npm dependencies. Node 20 or later is enough.
 
 ## Deploying
 
-1. `cp .env.example .env`, then fill it in (`openssl rand -hex 32` for the keys). Pick `OLLAMA_MODEL` to fit your RAM (see [runtime size](docs/architecture/09-deployment-ops.md#runtime-size)).
-2. `docker compose up -d` starts **everything**: Postgres, Redis, n8n plus workers, Caddy, Ollama (it pulls the model), the OpenClaw gateway, and the one-shot `n8n-bootstrap`. Bootstrap creates the n8n owner from `.env`, stores the `OpenClaw API` credential, creates the Data Tables and seeds, and imports all workflows. Watch it with `docker compose logs -f n8n-bootstrap`.
+1. `cp .env.example .env`, then fill it in (`openssl rand -hex 32` for the keys). Put your OpenAI project key in `OPENAI_API_KEY` (server `.env` only; set a spend limit) and choose `OPENCLAW_MODEL`. See [runtime size](docs/architecture/09-deployment-ops.md#runtime-size).
+   `openclaw/openclaw.json5` must be readable by uid 1000 (the gateway's user): `chmod 644 openclaw/openclaw.json5` if your checkout made it private.
+2. `docker compose up -d` starts **everything**: Postgres, Redis, n8n plus workers, Caddy, the OpenClaw gateway, and the one-shot `n8n-bootstrap`. Bootstrap creates the n8n owner from `.env`, stores the `OpenClaw API` credential, creates the Data Tables and seeds, and imports all workflows. Watch it with `docker compose logs -f n8n-bootstrap`. For a local model instead of OpenAI: `docker compose --profile local-llm up -d` with `OPENCLAW_MODEL=ollama/<OLLAMA_MODEL>`.
 3. Re-run the bootstrap whenever you change prompts, schemas, the profile or the workflows: `docker compose run --rm n8n-bootstrap`.
 4. In the n8n UI, create the remaining **credentials** (by these exact names), then open each workflow once and select them:
 

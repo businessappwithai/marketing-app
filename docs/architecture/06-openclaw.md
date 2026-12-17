@@ -2,15 +2,15 @@
 
 OpenClaw is the agent that **judges** and **writes**. n8n remains the orchestrator and the only component that holds platform credentials or writes Data Tables.
 
-## Runtime: real OpenClaw gateway + local open-weight model
+## Runtime: real OpenClaw gateway + OpenAI (or an optional local model)
 
-OpenClaw is the open-source OpenClaw gateway (`ghcr.io/openclaw/openclaw`), running on-premises in the compose stack. Its LLM is an open-weight model served by **Ollama** in the same stack (default `qwen3:4b`, set by `OLLAMA_MODEL`), so posting text and proposals never leave the host.
+OpenClaw is the open-source OpenClaw gateway (`ghcr.io/openclaw/openclaw`), running on-premises in the compose stack. Its LLM is **OpenAI** by default (`OPENCLAW_MODEL=openai/gpt-5.6-luna`, key in `OPENAI_API_KEY`), called by the gateway's bundled `openai` provider on the API-key route (`agentRuntime: openclaw`, never the Codex subscription harness). Posting text, profile and proposals are therefore sent to OpenAI. To keep them on the host instead, start the optional **Ollama** profile (`docker compose --profile local-llm up -d`) and set `OPENCLAW_MODEL=ollama/<OLLAMA_MODEL>`.
 
 ```mermaid
 flowchart LR
   N[n8n worker] -- "POST /v1/chat/completions<br/>Bearer OPENCLAW_GATEWAY_TOKEN<br/>model: openclaw/jobs" --> O[OpenClaw gateway :18789]
-  O -- "native /api/chat" --> L[Ollama :11434<br/>open-weight model]
-  P[(ollama_models volume)] --- L
+  O -- "HTTPS, OPENAI_API_KEY" --> A[OpenAI API<br/>default]
+  O -. "profile local-llm" .-> L[Ollama :11434<br/>open-weight model]
 ```
 
 Config is in `openclaw/openclaw.json5`. It is mounted read-only (`OPENCLAW_CONFIG_READONLY=1`), and secrets come from `${VAR}` substitution:
@@ -20,7 +20,9 @@ Config is in `openclaw/openclaw.json5`. It is mounted read-only (`OPENCLAW_CONFI
 | `gateway.bind` / `port` | `lan` / `18789` | Listens on the compose network only. No published port and no Caddy route |
 | `gateway.auth` | `mode: token`, `${OPENCLAW_GATEWAY_TOKEN}` | Required for non-loopback binds. The token is a **full operator credential**: keep it private |
 | `gateway.http.endpoints.chatCompletions.enabled` | `true` | The OpenAI-compatible endpoint is off by default |
-| `models.providers.ollama` | `baseUrl: ${OLLAMA_BASE_URL}`, `api: ollama` | Native Ollama API (not `/v1`) |
+| `agents.defaults.model.primary` | `${OPENCLAW_MODEL}` | `openai/gpt-5.6-luna` (default; `openai/gpt-5.5` if the API organization lacks GPT-5.6) or `ollama/<model>` |
+| `agents.defaults.models["openai/*"]` | `agentRuntime: { id: "openclaw" }` | Plain API-key billing on the OpenClaw runtime |
+| `models.providers.ollama` | `baseUrl: ${OLLAMA_BASE_URL}`, `api: ollama` | Only used with the `local-llm` profile. Native Ollama API (not `/v1`) |
 | `agents.entries.jobs` | `skills: []`, every tool group denied | A pure text-in/JSON-out agent: it cannot read files, browse, run commands or message anyone |
 
 ## Interfaces
